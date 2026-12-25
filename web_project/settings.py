@@ -26,7 +26,10 @@ SECRET_KEY = 'django-insecure-4e$$4-rf^=^kcv7ck%an5v@xdz^@ss%7c_atr%xvfapt#!whlg
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# Other addresses people can use to reach the server, separated by commas
+ALLOWED_HOSTS = ['localhost', '127.0.0.1'] + [
+    host.strip() for host in os.environ.get('BUCK_HOSTS', '').split(',') if host.strip()
+]
 
 
 # Application definition
