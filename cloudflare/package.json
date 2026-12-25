@@ -1,0 +1,9 @@
+{
+  "name": "buck",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./test/setup.js --test test/*.test.js",
+    "compare": "python3 compare/trace.py | node compare/replay.js"
+  }
+}
