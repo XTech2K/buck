@@ -4,8 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --import ./test/setup.js --test test/*.test.js",
-    "compare": "python3 compare/trace.py | node compare/replay.js"
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"

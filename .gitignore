@@ -1,6 +1,8 @@
-/.venv/
 /.idea/
 /.vscode/
+
+# Left over from the Python version, which is on the legacy branch
+/.venv/
 db.sqlite3
 test_db.sqlite3*
 *.pyc
