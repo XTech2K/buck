@@ -1,3 +1,6 @@
+from errors import IllegalAction
+
+
 BIDS = ['pass', '3', '4', '5', '6', '12', '24', '48']
 MODIFIERS = ['l', 'h']
 
@@ -30,8 +33,7 @@ def validate_going_along(answer):
         return 'y'
     elif answer in ['n', 'no']:
         return 'n'
-    print("Please answer y or n!")
-    return None
+    raise IllegalAction("Please answer y or n!")
 
 def update_scores(game):
     bid_value = value(game.winning_bid())
@@ -45,25 +47,20 @@ def update_scores(game):
 
 def validate_bid(bid_str, prev_str, is_dealer):
     if len(bid_str) == 0:
-        print("Must enter a bid!")
-        return None
+        raise IllegalAction("Must enter a bid!")
 
     bid = parse_bid(bid_str)
     prev = parse_bid(prev_str) if prev_str is not None else Bid("pass")
 
     if bid.value not in BIDS or bid.value == "pass" and bid.modifier is not None:
-        print("Invalid bid of {}!".format(bid_str))
+        raise IllegalAction("Invalid bid of {}!".format(bid_str))
     elif bid.value == "pass":
         if prev.value == "pass":
-            print("Cannot pass the first bid!")
-        else:
-            return bid_str
+            raise IllegalAction("Cannot pass the first bid!")
     elif bid.modifier is not None and bid.value not in BIDS[2:5]:
-        print("Bid of {} cannot have a modifier!".format(bid.value))
+        raise IllegalAction("Bid of {} cannot have a modifier!".format(bid.value))
     elif rank(bid) <= rank(prev):
-        print("Bid of {} is too low to beat existing bid of {}!".format(bid_str, prev_str))
+        raise IllegalAction("Bid of {} is too low to beat existing bid of {}!".format(bid_str, prev_str))
     elif bid.value == "48" and not (prev.value == "24" and is_dealer):
-        print("Cannot Hossenfeffer unless last bid was 24 and you are dealer!")
-    else:
-        return bid_str
-    return None
+        raise IllegalAction("Cannot Hossenfeffer unless last bid was 24 and you are dealer!")
+    return bid_str

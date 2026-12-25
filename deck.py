@@ -1,4 +1,6 @@
-from random import shuffle
+from random import sample
+
+from errors import IllegalAction
 
 
 SUITS = ['d', 'h', 'c', 's']
@@ -10,10 +12,10 @@ deck = [v + s for s in SUITS for v in VALUES]
 
 
 def deal():
-    shuffle(deck)
+    cards = sample(deck, len(deck))
     hands = [[], [], [], []]
     for i in range(8):
-        hands[i % 4].extend(deck[i * 3: i * 3 + 3])
+        hands[i % 4].extend(cards[i * 3: i * 3 + 3])
     return hands
 
 def eval_card(card, trump, led, modifier):
@@ -33,8 +35,7 @@ def validate_trump(trump):
     elif trump in EXTENDED_SUITS:
         return SUITS[EXTENDED_SUITS.index(trump)]
     else:
-        print("{} is an invalid trump!".format(trump))
-        return None
+        raise IllegalAction("{} is an invalid trump!".format(trump))
 
 def true_suit(card, trump):
     suit = card[-1]
@@ -45,20 +46,9 @@ def true_suit(card, trump):
     return suit
 
 
-def validate_play(play, hand, trump, led):
-    if not play.isnumeric():
-        print("Please pick a card index to play!")
-        return None
-    else:
-        play = int(play)
-    if play < 0 or play >= len(hand):
-        print("You don't have a card at index {}!".format(play))
-    elif true_suit(hand[play], trump) != led:
-        matching_suit = [true_suit(card, trump) == led for card in hand]
-        if sum(matching_suit) > 0:
-            print("You could have played along with the led suit!")
-        else:
-            return play
-    else:
-        return play
-    return None
+def validate_play(card, hand, trump, led):
+    if card not in hand:
+        raise IllegalAction("You don't have the card {}!".format(card))
+    if led is not None and true_suit(card, trump) != led and any(true_suit(c, trump) == led for c in hand):
+        raise IllegalAction("You could have played along with the led suit!")
+    return card
