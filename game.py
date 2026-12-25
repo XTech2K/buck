@@ -52,16 +52,37 @@ class Game:
         self.tricks = [[None] * 4 for _ in range(6)]
         self.taken = [0, 0]
 
-    def to_json(self, player_id=None, pretty=False):
-        d = vars(self).copy()
-        if player_id:
-            d.pop("hands")
-            d["player_id"] = player_id
-            d["hand"] = self.hands[player_id]
-        if pretty:
-            return json.dumps(d, sort_keys=True, indent=2)
-        else:
-            return json.dumps(d, sort_keys=True)
+    def to_json(self):
+        """Everything needed to save the game, including every hand. Never send this to a player."""
+        return json.dumps(vars(self), sort_keys=True)
+
+    def view_for(self, player):
+        """What one player is allowed to know. Anything not listed here stays on the server."""
+        tricks_done = sum(self.taken)
+        answered = self.phase != GOING_ALONG
+        return {
+            'player': player,
+            'names': self.names,
+            'hand': self.hands[player],
+            'phase': self.phase,
+            'waiting_on': self.waiting_on(),
+            'dealer': self.dealer,
+            'bids': self.bids,
+            'highest_bidder': self.highest_bidder,
+            'winning_bid': self.winning_bid(),
+            'trump': self.trump,
+            # Opponents answer at the same time, so neither sees the other's answer early
+            'going_along': [a if answered or p == player else None for p, a in enumerate(self.going_along)],
+            'folded': self.folded,
+            'exchanged': self.exchange[player],
+            'sitting_out': self.sitting_out() if self.phase in (EXCHANGE, PLAYING) else None,
+            'trick': self.tricks[tricks_done] if tricks_done < len(self.tricks) else None,
+            'last_trick': self.tricks[tricks_done - 1] if tricks_done else None,
+            'leader': self.leader,
+            'taken': self.taken,
+            'scores': self.scores,
+            'winning_team': self.winning_team() if self.phase == GAME_OVER else None,
+        }
 
     def winning_bid(self): # TODO: make property?
         return self.bids[self.highest_bidder] if self.highest_bidder is not None else None

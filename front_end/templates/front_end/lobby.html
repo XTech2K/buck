@@ -1,0 +1,15 @@
+{% extends "front_end/base.html" %}
+{% block content %}
+<h1>Buck</h1>
+<h2>Start a new game</h2>
+<form method="post">
+  {% csrf_token %}
+  <label>Your name <input name="name" maxlength="20" required></label>
+  <button>Create game</button>
+</form>
+<h2>Join a game</h2>
+<form method="get">
+  <label>Game code <input name="code" maxlength="6" autocomplete="off" required></label>
+  <button>Find game</button>
+</form>
+{% endblock %}

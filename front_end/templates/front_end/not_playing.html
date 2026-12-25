@@ -1,0 +1,7 @@
+{% extends "front_end/base.html" %}
+{% block title %}Buck game {{ code }}{% endblock %}
+{% block content %}
+<h1>Game {{ code }}</h1>
+<p>This game has started, and you're not one of its players. If you were playing, open this page in the browser you joined with.</p>
+<p><a href="{% url 'lobby' %}">Back to the lobby</a></p>
+{% endblock %}

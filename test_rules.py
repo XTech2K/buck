@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import random
 import unittest
 from unittest import mock
@@ -269,6 +270,45 @@ class TurnTests(unittest.TestCase):
         game = start(game, ['4', 'pass', 'pass', 'pass'], along='n')
         self.assertEqual((game.phase, game.winning_team()), (GAME_OVER, 0))
         self.assertRaises(IllegalAction, game.start_next_round)
+
+
+class ViewTests(unittest.TestCase):
+    def test_other_hands_are_never_in_a_view(self):
+        """Checks every card in every view through whole rounds, including the special bids."""
+        for bids in [['3', 'pass', 'pass', 'pass'], ['4l', 'pass', 'pass', 'pass'], ['12', 'pass', 'pass', 'pass']]:
+            game = start(make_game(), bids)
+            while game.waiting_on():
+                played = {card for trick in game.tricks for card in trick if card}
+                for player in range(4):
+                    view = json.dumps(game.view_for(player))
+                    shown = {card for card in deck.deck if '"{}"'.format(card) in view}
+                    self.assertLessEqual(shown, played | set(game.hands[player]) | {game.exchange[player]})
+                    self.assertLessEqual(set(game.hands[player]), shown)
+                self.play_one(game)
+            for player in range(4):
+                game.view_for(player)
+
+    def play_one(self, game):
+        player = game.waiting_on()[0]
+        for card in list(game.hands[player]):
+            try:
+                return game.apply_action(player, game.phase, card)
+            except IllegalAction:
+                pass
+
+    def test_choices_are_hidden_until_both_are_made(self):
+        game = make_game()
+        for b in ['12', 'pass', 'pass', 'pass']:
+            game.apply_action(game.waiting_on()[0], BIDDING, b)
+        game.apply_action(1, TRUMP, 'h')
+        game.apply_action(2, GOING_ALONG, 'y')
+        self.assertEqual(game.view_for(0)['going_along'], [None] * 4)
+        self.assertEqual(game.view_for(2)['going_along'], [None, None, 'y', None])
+        game.apply_action(0, GOING_ALONG, 'n')
+        self.assertEqual(game.view_for(1)['going_along'], ['n', None, 'y', None])
+        card = game.hands[1][0]
+        game.apply_action(1, EXCHANGE, card)
+        self.assertEqual([game.view_for(p)['exchanged'] for p in range(4)], [None, card, None, None])
 
 
 class FakeDatabase:

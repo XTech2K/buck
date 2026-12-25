@@ -1,0 +1,22 @@
+{% extends "front_end/base.html" %}
+{% block title %}Buck game {{ code }}{% endblock %}
+{% block content %}
+<h1>Game {{ code }}</h1>
+<p>Score: team 1 has {{ view.scores.0 }}, team 2 has {{ view.scores.1 }}</p>
+<p>Tricks this round: team 1 has {{ view.taken.0 }}, team 2 has {{ view.taken.1 }}</p>
+<p>Trump: {{ view.trump|default:"none" }}</p>
+<table>
+  <tr><th>Player</th><th>Team</th><th>Bid</th><th>Played</th><th></th></tr>
+  {% for seat in seats %}
+  <tr>
+    <td>{{ seat.name }}{% if forloop.counter0 == view.player %} (you){% endif %}</td>
+    <td>{{ seat.team }}</td>
+    <td>{{ seat.bid|default:"" }}</td>
+    <td>{{ seat.played|default:"" }}</td>
+    <td>{% if seat.dealer %}Dealer{% endif %} {% if seat.waiting %}Waiting for them{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+<h2>Your hand</h2>
+<p id="hand">{{ view.hand|join:" " }}</p>
+{% endblock %}
