@@ -1,0 +1,169 @@
+// Shows the lobby, the seats or the card table, depending on the page address and what the server
+// says about the game.
+
+import {connect} from './connection.js';
+import {drawGame, el} from './table.js';
+
+const byId = id => document.getElementById(id);
+const errorLine = byId('error');
+const code = new URLSearchParams(location.search).get('game')?.trim().toUpperCase();
+
+let sendMessage = null;
+let state = null;
+let drawn = '';
+let lastSent = null;
+let waiting = false;
+let leaving = false;
+
+function show(section) {
+  for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
+}
+
+function showError(text) {
+  errorLine.textContent = text;
+  delete errorLine.dataset.offline;
+}
+
+function openGame(newCode) {
+  location.assign('/?game=' + encodeURIComponent(newCode));
+}
+
+/** Sends one message at a time, so that a double click doesn't count twice. */
+function send(message) {
+  if (waiting) return;
+  showError('');
+  if (sendMessage(message)) {
+    lastSent = message.type;
+    waiting = true;
+  } else {
+    showError("You're not connected. Please try again in a moment.");
+    errorLine.dataset.offline = 'true';
+  }
+}
+
+function receive(message) {
+  waiting = false;
+  if (message.type === 'error') {
+    // Someone else dealing first isn't a mistake
+    if (lastSent !== 'next') showError(message.message);
+    return;
+  }
+  if (leaving) return location.assign('/');
+  if (state?.started && state.you !== null && message.you === null) showError('Someone else has taken your seat.');
+  state = message;
+  draw();
+}
+
+function draw() {
+  const json = JSON.stringify(state);
+  if (json === drawn) return;
+  drawn = json;
+  const focused = document.activeElement?.dataset?.value;
+  const playing = state.game !== null;
+  if (playing) drawGame(state, send);
+  else drawSeating();
+  show(playing ? 'game' : 'seating');
+  document.title = (state.game?.moves.length ? 'Your turn: ' : '') + 'Buck game ' + code;
+  // Drawing replaces the buttons, so put keyboard users back where they were
+  if (focused) document.querySelector(`section:not([hidden]) [data-value="${focused}"]:not(:disabled)`)?.focus();
+}
+
+function drawSeating() {
+  const {started, you, seats} = state;
+  const full = !seats.includes(null);
+  const open = seats.some(seat => seat?.away);
+  if (!started) {
+    byId('seating-help').textContent = 'Share this code or the page link with the other players. '
+      + 'Partners sit across from each other: seats 1 and 3, and seats 2 and 4.';
+    byId('seating-note').textContent = full ? '' : 'The game can start once all four seats are taken.';
+  } else {
+    byId('seating-help').textContent = open
+      ? "This game has started, but you can take over for a player who is away. You'll get their hand, and carry on where they left off."
+      : "This game has started and all four players are here. If someone drops out, you'll be able to take their seat.";
+    byId('seating-note').textContent = 'Were you playing? Open this page in the browser you joined with to go straight back to your seat.';
+  }
+  byId('name-field').hidden = you !== null || (started && !open);
+  byId('seated-actions').hidden = you === null;
+  byId('start').disabled = !full;
+  byId('to-lobby').hidden = you !== null;
+
+  byId('seats').replaceChildren(...seats.map((player, seat) => {
+    const row = el('li');
+    const label = el('span', '', `${seat + 1}. `);
+    if (player) label.append(player.name + (seat === you ? ' (you) ' : ' '));
+    if (!player || player.away) label.append(el('small', '', player ? 'Away' : 'Empty'));
+    row.append(label);
+    if ((!player || player.away) && seat !== you) {
+      const button = el('button', 'quiet', started ? 'Take over' : 'Sit here');
+      button.dataset.value = `seat-${seat}`;
+      button.value = seat;
+      button.setAttribute('aria-label', started ? `Take over for ${player.name}` : `Sit in seat ${seat + 1}`);
+      row.append(button);
+    }
+    return row;
+  }));
+}
+
+byId('create').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (waiting) return;
+  waiting = true;
+  showError('');
+  try {
+    const name = new FormData(event.target).get('name');
+    const response = await fetch('/api/games', {method: 'POST', body: JSON.stringify({name})});
+    const result = await response.json();
+    if (response.ok) return openGame(result.code);
+    showError(result.error);
+  } catch {
+    showError("That didn't reach the server. Please try again.");
+  } finally {
+    waiting = false;
+  }
+});
+
+byId('find').addEventListener('submit', event => {
+  event.preventDefault();
+  openGame(new FormData(event.target).get('game').trim());
+});
+
+byId('sit').addEventListener('submit', event => {
+  event.preventDefault();
+  // Pressing Enter in the name field chooses the first open seat
+  if (!event.submitter) return;
+  const name = state.you === null ? new FormData(event.target).get('name') : state.seats[state.you].name;
+  send({type: 'sit', name, seat: Number(event.submitter.value)});
+});
+
+byId('start').addEventListener('click', () => send({type: 'start'}));
+byId('stand').addEventListener('click', () => send({type: 'leave'}));
+byId('leave').addEventListener('click', () => {
+  if (waiting) return;
+  send({type: 'leave'});
+  leaving = waiting;
+});
+
+if (code) {
+  for (const element of document.querySelectorAll('.code')) element.textContent = code;
+  sendMessage = connect(code, {
+    onMessage: receive,
+    onOnline(online) {
+      waiting = false;
+      if (!online) {
+        showError('Connection lost. Trying again...');
+        errorLine.dataset.offline = 'true';
+      } else if (errorLine.dataset.offline) {
+        showError('');
+      }
+    },
+    onMissing() {
+      // Otherwise reloading would bring back the same error
+      history.replaceState(null, '', '/');
+      document.title = 'Buck';
+      showError(`There is no game with the code ${code}. It may have been deleted after not being used for a while.`);
+      show('lobby');
+    },
+  });
+} else {
+  show('lobby');
+}

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "wrangler dev",
     "test": "node --import ./test/setup.js --test test/*.test.js",
     "compare": "python3 compare/trace.py | node compare/replay.js"
   },

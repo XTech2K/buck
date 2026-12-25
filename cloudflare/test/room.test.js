@@ -158,6 +158,17 @@ withServer('lobby', {}, context => {
     }
   });
 
+  test('pages', async () => {
+    const page = await fetch(`${context.url}/?game=ABC234`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('Content-Security-Policy'), /default-src 'self'/);
+    const html = await page.text();
+    for (const file of ['app.js', 'buck.css']) {
+      assert.ok(html.includes(file));
+      assert.equal((await fetch(`${context.url}/${file}`)).status, 200);
+    }
+  });
+
   test('names and seats', async () => {
     const {browsers: [ann, bob]} = await lobby(context, 1);
     for (const [name, seat] of [['', 1], ['  ', 1], ['x'.repeat(21), 1], ['a\u202eb', 1], [null, 1], ['ann', 1], ['Bob', 0], ['Bob', 4], ['Bob', '1'], ['Bob', undefined]]) {
