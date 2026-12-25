@@ -1,0 +1,370 @@
+// Runs the Worker in Cloudflare's local runtime, and plays through real WebSockets.
+import assert from 'node:assert/strict';
+import {after, before, describe, test} from 'node:test';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+
+import {createTestHarness} from 'wrangler';
+
+const CONFIG = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url));
+const NAMES = ['Ann', 'Bob', 'Cy', 'Di'];
+
+/** Runs tests against a server of their own. The settings replace the times in room.js. */
+function withServer(name, vars, define) {
+  describe(name, () => {
+    const context = {};
+    before(async () => {
+      context.server = createTestHarness({workers: [{configPath: CONFIG, vars}]});
+      context.url = (await context.server.listen()).url.origin;
+    });
+    after(async () => {
+      for (const browser of Browser.all.splice(0)) browser.close();
+      await context.server.close();
+    });
+    define(context);
+  });
+}
+
+class Browser {
+  static all = [];
+
+  constructor(context, cookie = null) {
+    this.context = context;
+    this.cookie = cookie;
+    this.states = 0;
+    Browser.all.push(this);
+  }
+
+  async request(path, {headers, ...options} = {}) {
+    const response = await fetch(this.context.url + path, {
+      ...options, headers: {...headers, ...(this.cookie && {Cookie: this.cookie})},
+    });
+    const cookie = response.headers.get('Set-Cookie');
+    if (cookie) this.cookie = cookie.split(';')[0];
+    return {status: response.status, body: await response.json(), headers: response.headers};
+  }
+
+  create(name) {
+    return this.request('/api/games', {method: 'POST', body: JSON.stringify({name})});
+  }
+
+  async connect(code, {pings = null} = {}) {
+    const {status} = await this.request(`/api/games/${code}`);
+    assert.equal(status, 200);
+    this.socket = new WebSocket(`${this.context.url.replace('http', 'ws')}/api/games/${code}/socket`, {headers: {Cookie: this.cookie}});
+    this.error = null;
+    this.socket.addEventListener('message', ({data}) => {
+      if (data === 'pong') return;
+      const message = JSON.parse(data);
+      if (message.type === 'error') this.error = message.message;
+      else if (message.type === 'expired') this.expired = true;
+      else Object.assign(this, {state: message, raw: data, states: this.states + 1});
+    });
+    this.socket.addEventListener('close', () => { this.closed = true; });
+    if (pings) this.pinger = setInterval(() => this.socket.send('ping'), pings);
+    const states = this.states;
+    await this.until(() => this.states > states);
+    return this;
+  }
+
+  async until(check, ms = 3000) {
+    const end = Date.now() + ms;
+    while (!check()) {
+      if (Date.now() > end) throw new Error(`Timed out waiting for ${check}`);
+      await sleep(3);
+    }
+  }
+
+  /** Sends a message, and waits for the new state or an error. Returns the error, if any. */
+  async send(message) {
+    // Replies come in order, so once this has failed there are no older updates still on their way
+    this.error = null;
+    this.socket.send('flush');
+    await this.until(() => this.error !== null);
+    this.error = null;
+    const {states} = this;
+    this.socket.send(typeof message === 'string' ? message : JSON.stringify(message));
+    await this.until(() => this.error !== null || this.states > states);
+    return this.error;
+  }
+
+  close() {
+    clearInterval(this.pinger);
+    this.socket?.close();
+  }
+}
+
+async function lobby(context, seated = 4, options = {}) {
+  const browsers = NAMES.map(() => new Browser(context));
+  const {body: {code}} = await browsers[0].create('Ann');
+  for (const [seat, browser] of browsers.entries()) {
+    await browser.connect(code, options);
+    if (seat > 0 && seat < seated) assert.equal(await browser.send({type: 'sit', name: NAMES[seat], seat}), null);
+  }
+  return {code, browsers};
+}
+
+async function startedGame(context, options) {
+  const {code, browsers} = await lobby(context, 4, options);
+  assert.equal(await browsers[2].send({type: 'start'}), null);
+  await everyone(browsers, state => state.started);
+  return {code, browsers};
+}
+
+const everyone = (browsers, check) => Promise.all(browsers.map(browser => browser.until(() => check(browser.state))));
+const cardsIn = text => new Set(text.match(/(?<=")[9tjqka][dhcs](?=")/g));
+const names = state => state.seats.map(seat => seat?.name ?? null);
+const away = state => state.seats.map(seat => seat?.away ?? null);
+
+withServer('lobby', {}, context => {
+  test('creating and finding a game', async () => {
+    const ann = new Browser(context);
+    const {status, body, headers} = await ann.create('  Ann   Lee ');
+    assert.equal(status, 200);
+    assert.match(body.code, /^[2-9A-HJKMNP-Z]{6}$/);
+    assert.match(headers.get('Set-Cookie'), /^buck_player=[0-9a-f]{64}; .*HttpOnly; SameSite=Lax$/);
+    assert.equal(headers.get('Cache-Control'), 'no-store');
+
+    const bob = new Browser(context);
+    const found = await bob.request(`/api/games/${body.code.toLowerCase()}`);
+    assert.deepEqual([found.status, found.body], [200, {code: body.code}]);
+    assert.notEqual(bob.cookie, ann.cookie);
+    await bob.connect(body.code);
+    assert.deepEqual(names(bob.state), ['Ann Lee', null, null, null]);
+    assert.deepEqual([bob.state.you, bob.state.started, bob.state.game], [null, false, null]);
+
+    // The key stays the same afterwards
+    assert.equal((await ann.create('Ann')).headers.get('Set-Cookie'), null);
+  });
+
+  test('unknown games and bad requests', async () => {
+    const eve = new Browser(context);
+    for (const [path, options, status] of [
+      ['/api/games/ZZZZZZ', {}, 404],
+      ['/api/games/nope', {}, 404],
+      ['/api/games/ZZZZZZ/other', {}, 404],
+      ['/api/other', {}, 404],
+      ['/api/gamesX', {}, 404],
+      ['/api/games', {}, 405],
+      ['/api/games/ZZZZZZ', {method: 'POST'}, 405],
+      ['/api/games/ZZZZZZ/socket', {}, 426],
+      ['/api/games', {method: 'POST', body: 'junk'}, 400],
+      ['/api/games', {method: 'POST', body: '{"name": 5}'}, 400],
+      ['/api/games', {method: 'POST', body: '{"name": "Ann"}', headers: {Origin: 'https://evil.example'}}, 403],
+    ]) {
+      const response = await eve.request(path, options);
+      assert.equal(response.status, status, `${options.method ?? 'GET'} ${path}`);
+      assert.ok(response.body.error);
+    }
+  });
+
+  test('names and seats', async () => {
+    const {browsers: [ann, bob]} = await lobby(context, 1);
+    for (const [name, seat] of [['', 1], ['  ', 1], ['x'.repeat(21), 1], ['a\u202eb', 1], [null, 1], ['ann', 1], ['Bob', 0], ['Bob', 4], ['Bob', '1'], ['Bob', undefined]]) {
+      assert.ok(await bob.send({type: 'sit', name, seat}), `${name} in ${seat}`);
+    }
+    assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 1}), null);
+    await everyone([ann, bob], state => names(state)[1] === 'Bob');
+    // Moving, and then leaving
+    assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 3}), null);
+    assert.deepEqual([names(bob.state), bob.state.you], [['Ann', null, null, 'Bob'], 3]);
+    assert.equal(await bob.send({type: 'leave'}), null);
+    assert.deepEqual([names(bob.state), bob.state.you], [['Ann', null, null, null], null]);
+  });
+
+  test('two players taking one seat at once', async () => {
+    const {browsers: [, bob, cy]} = await lobby(context, 1);
+    const errors = await Promise.all([bob.send({type: 'sit', name: 'Bob', seat: 1}), cy.send({type: 'sit', name: 'Cy', seat: 1})]);
+    await sleep(50);
+    assert.equal([bob, cy].filter(browser => browser.error === 'That seat is taken!').length, 1, String(errors));
+    assert.equal([bob, cy].filter(browser => browser.state.you === 1).length, 1);
+  });
+
+  test('starting needs four seated players', async () => {
+    const {code, browsers} = await lobby(context, 3);
+    assert.ok(await browsers[0].send({type: 'start'}));
+    assert.ok(await browsers[0].send({type: 'move', action: 'bidding', value: '3'}));
+    await browsers[3].send({type: 'sit', name: 'Di', seat: 3});
+    const eve = await new Browser(context).connect(code);
+    assert.ok(await eve.send({type: 'start'}));
+    assert.equal(await browsers[3].send({type: 'start'}), null);
+    assert.deepEqual(browsers[3].state.game.names, NAMES);
+    assert.ok(await browsers[0].send({type: 'start'}));
+  });
+
+  test('junk messages', async () => {
+    const {browsers: [ann]} = await lobby(context, 1);
+    for (const junk of ['', 'x', 'null', '5', '[]', '{}', '{"type": "constructor"}', `{"type": "leave", "x": "${'x'.repeat(2000)}"}`]) {
+      assert.equal(await ann.send(junk), 'Invalid message!', junk.slice(0, 40));
+    }
+    assert.equal(ann.state.you, 0);
+  });
+});
+
+withServer('playing', {}, context => {
+  test("each player only gets their own hand, and strangers get none", async () => {
+    const {code, browsers} = await startedGame(context);
+    const eve = await new Browser(context).connect(code);
+    const all = browsers.flatMap(browser => browser.state.game.hand);
+    assert.equal(new Set(all).size, 24);
+    for (const browser of browsers) {
+      assert.deepEqual(cardsIn(browser.raw), new Set(browser.state.game.hand));
+      assert.equal(browser.state.game.hand.length, 6);
+    }
+    assert.deepEqual([eve.state.game, cardsIn(eve.raw).size, names(eve.state)], [null, 0, NAMES]);
+    for (const {raw} of [...browsers, eve]) {
+      for (const {cookie} of browsers) assert.ok(!raw.includes(cookie.split('=')[1]));
+    }
+    for (const message of [{type: 'move', action: 'bidding', value: '3'}, {type: 'next'}, {type: 'leave'}]) {
+      assert.equal(await eve.send(message), "You don't have a seat in this game!");
+    }
+  });
+
+  test('two whole rounds', async () => {
+    const {browsers} = await startedGame(context);
+    for (let round = 0; round < 2; round++) {
+      for (;;) {
+        const {game} = browsers[0].state;
+        if (game.waiting_on.length === 0) break;
+        const [seat] = game.waiting_on;
+        const other = [0, 1, 2, 3].find(p => !game.waiting_on.includes(p));
+        assert.deepEqual(browsers[other].state.game.moves, []);
+        assert.ok(await browsers[other].send({type: 'move', action: game.phase, value: 'pass'}));
+        const before = browsers.map(browser => browser.states);
+        const {moves} = browsers[seat].state.game;
+        assert.equal(await browsers[seat].send({type: 'move', action: game.phase, value: moves[0]}), null);
+        await Promise.all(browsers.map((browser, i) => browser.until(() => browser.states > before[i])));
+      }
+      assert.equal(browsers[0].state.game.phase, 'round_over');
+      assert.deepEqual(new Set(browsers.map(browser => String(browser.state.game.scores))).size, 1);
+      if (round === 0) {
+        assert.equal(await browsers[3].send({type: 'next'}), null);
+        assert.ok(await browsers[1].send({type: 'next'}));
+        await everyone(browsers, state => state.game.phase === 'bidding' && state.game.dealer === 1);
+      }
+    }
+  });
+
+  test('both opponents answering at once', async () => {
+    const {browsers} = await startedGame(context);
+    for (const [seat, value] of [[1, '4'], [2, 'pass'], [3, 'pass'], [0, 'pass']]) {
+      assert.equal(await browsers[seat].send({type: 'move', action: 'bidding', value}), null);
+    }
+    assert.equal(await browsers[1].send({type: 'move', action: 'trump', value: 'h'}), null);
+    const fold = {type: 'move', action: 'going_along', value: 'n'};
+    await Promise.all([browsers[0].send(fold), browsers[2].send(fold)]);
+    await everyone(browsers, state => state.game.phase === 'round_over');
+    assert.deepEqual(browsers[1].state.game.scores, [0, 4]);
+  });
+});
+
+// Short times, so that the tests don't take minutes
+withServer('dropping out', {CLOSED_MS: 250, SILENT_MS: 600}, context => {
+  const PINGS = {pings: 100};
+
+  test('a player who disconnects is away after a while, and can come back', async () => {
+    const {code, browsers} = await startedGame(context, PINGS);
+    const [ann, bob] = browsers;
+    const {hand} = bob.state.game;
+    bob.close();
+    await sleep(100);
+    assert.deepEqual(away(ann.state), [false, false, false, false]);
+    await ann.until(() => away(ann.state)[1]);
+    await bob.connect(code, PINGS);
+    assert.deepEqual([bob.state.you, bob.state.game.hand], [1, hand]);
+    await everyone(browsers, state => !away(state).includes(true));
+    // Everyone who is still here stays, even when nothing happens for a while
+    await sleep(900);
+    assert.deepEqual(away(ann.state), [false, false, false, false]);
+  });
+
+  test('a connection that goes quiet is noticed', async () => {
+    const {browsers: [ann, bob]} = await startedGame(context, PINGS);
+    clearInterval(bob.pinger);
+    await ann.until(() => away(ann.state)[1]);
+    assert.deepEqual(away(ann.state), [false, true, false, false]);
+  });
+
+  test('a second tab keeps the seat', async () => {
+    const {code, browsers: [ann, bob]} = await startedGame(context, PINGS);
+    const tab = await new Browser(context, bob.cookie).connect(code, PINGS);
+    bob.close();
+    await sleep(500);
+    assert.deepEqual(away(ann.state), [false, false, false, false]);
+    assert.equal(tab.state.you, 1);
+  });
+
+  test('leaving opens the seat at once, until the player returns', async () => {
+    const {code, browsers: [ann, bob]} = await startedGame(context, PINGS);
+    assert.equal(await bob.send({type: 'leave'}), null);
+    await ann.until(() => away(ann.state)[1]);
+    bob.close();
+    await bob.connect(code, PINGS);
+    await ann.until(() => !away(ann.state)[1]);
+  });
+
+  test('someone else can take over', async () => {
+    const {code, browsers} = await startedGame(context, PINGS);
+    const [ann, bob] = browsers;
+    const {hand} = bob.state.game;
+    const eve = await new Browser(context).connect(code, PINGS);
+    const sit = {type: 'sit', name: 'Eve', seat: 1};
+    assert.equal(await eve.send(sit), 'That seat is taken!');
+    await bob.send({type: 'leave'});
+    assert.equal(await ann.send(sit), 'You already have a seat in this game!');
+    assert.ok(await eve.send({...sit, name: 'Ann'}));
+    assert.equal(await eve.send(sit), null);
+    assert.deepEqual([eve.state.you, eve.state.game.hand, eve.state.game.names], [1, hand, ['Ann', 'Eve', 'Cy', 'Di']]);
+    // Bob is out, and can't see or play the hand any more
+    await bob.until(() => bob.state.you === null);
+    assert.deepEqual([bob.state.game, cardsIn(bob.raw).size], [null, 0]);
+    const bid = {type: 'move', action: 'bidding', value: '3'};
+    assert.ok(await bob.send(bid));
+    assert.equal(await eve.send(bid), null);
+  });
+
+  test('an abandoned seat in the lobby can be taken', async () => {
+    const {code, browsers: [ann, bob]} = await lobby(context, 4, PINGS);
+    bob.close();
+    await ann.until(() => away(ann.state)[1]);
+    const eve = await new Browser(context).connect(code, PINGS);
+    assert.equal(await eve.send({type: 'sit', name: 'Eve', seat: 1}), null);
+    assert.deepEqual(names(eve.state), ['Ann', 'Eve', 'Cy', 'Di']);
+  });
+});
+
+withServer('sleeping and restarting', {CLOSED_MS: 250, SILENT_MS: 600}, context => {
+  const evict = (code, webSockets) => context.server.getWorker().evictDurableObject('GAMES', {name: code, webSockets});
+
+  test('a sleeping game wakes up where it left off', async () => {
+    const {code, browsers} = await startedGame(context, {pings: 100});
+    await evict(code, 'hibernate');
+    assert.equal(await browsers[1].send({type: 'move', action: 'bidding', value: '4h'}), null);
+    await everyone(browsers, state => state.game.bids[1] === '4h');
+    assert.deepEqual(browsers.map(browser => browser.closed), [undefined, undefined, undefined, undefined]);
+  });
+
+  test('games survive a restart that drops every connection', async () => {
+    const {code, browsers} = await startedGame(context, {pings: 100});
+    const [ann, bob] = browsers;
+    await bob.send({type: 'move', action: 'bidding', value: '4h'});
+    const {hand} = bob.state.game;
+    for (const browser of browsers) clearInterval(browser.pinger);
+    await evict(code, 'close');
+    await bob.connect(code, {pings: 100});
+    assert.deepEqual([bob.state.game.hand, bob.state.game.bids], [hand, [null, '4h', null, null]]);
+    // The others don't come back, so they count as away in the end
+    await bob.until(() => String(away(bob.state)) === 'true,false,true,true');
+    await ann.connect(code, {pings: 100});
+    await bob.until(() => String(away(bob.state)) === 'false,false,true,true');
+  });
+});
+
+withServer('expiry', {EXPIRE_MS: 400}, context => {
+  test('unused games are deleted', async () => {
+    const {code, browsers: [ann]} = await lobby(context, 1);
+    await ann.until(() => ann.expired);
+    await ann.until(() => ann.socket.readyState !== WebSocket.OPEN);
+    assert.equal((await ann.request(`/api/games/${code}`)).status, 404);
+  });
+});

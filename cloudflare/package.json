@@ -5,5 +5,11 @@
   "scripts": {
     "test": "node --import ./test/setup.js --test test/*.test.js",
     "compare": "python3 compare/trace.py | node compare/replay.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

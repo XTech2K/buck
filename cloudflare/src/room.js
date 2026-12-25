@@ -1,0 +1,256 @@
+import {DurableObject} from 'cloudflare:workers';
+
+import {IllegalAction} from './errors.js';
+import {Game} from './game.js';
+import {playerKey} from './player.js';
+
+const MAX_NAME_LENGTH = 20;
+const MAX_MESSAGE_LENGTH = 1000;
+const SECOND = 1000;
+const DAY = 24 * 60 * 60 * SECOND;
+
+/**
+ * One game, from its lobby to its end, and everyone connected to it.
+ *
+ * Browsers hold a WebSocket open and send {type: 'sit' | 'leave' | 'start' | 'move' | 'next', ...}.
+ * After every change, each one is sent {type: 'state', ...} with only what that player may know.
+ * They can also be sent {type: 'error', message}, or {type: 'expired'} when the game is deleted.
+ *
+ * Messages are handled one at a time. Storage is synchronous, so as long as nothing here awaits
+ * between loading the room and saving it, simultaneous moves can't overwrite each other.
+ */
+export class GameRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // Tests make these shorter. A closed connection is noticed at once, but one that is lost only
+    // goes quiet, and a browser may slow a background tab's pings to one a minute.
+    this.closedMs = env.CLOSED_MS ?? 30 * SECOND;
+    this.silentMs = env.SILENT_MS ?? 90 * SECOND;
+    this.expireMs = env.EXPIRE_MS ?? 30 * DAY;
+    // Answers pings without waking the game up, and notes when each connection last sent one
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  /** Creates the game with its creator in the first seat. Returns {taken} or {error} if it can't. */
+  create(key, name) {
+    if (this.#load()) return {taken: true};
+    const room = {players: [null, null, null, null], game: null};
+    try {
+      this.#sit(room, key, {name, seat: 0});
+    } catch (error) {
+      if (error instanceof IllegalAction) return {error: error.message};
+      throw error;
+    }
+    this.#save(room);
+    return {};
+  }
+
+  exists() {
+    return this.#load() !== undefined;
+  }
+
+  /** Connects a browser. The Worker has checked that it has a player key. */
+  fetch(request) {
+    const room = this.#load();
+    if (!room) return Response.json({error: 'There is no game with that code!'}, {status: 404});
+    const key = playerKey(request);
+    const {0: client, 1: server} = new WebSocketPair();
+    this.ctx.acceptWebSocket(server, [key]);
+    server.serializeAttachment({key, since: Date.now()});
+
+    // Opening the game again is how a player who left or dropped out comes back
+    const player = room.players.find(player => player?.key === key);
+    if (player) Object.assign(player, {left: false, closedAt: null});
+    this.#save(room);
+    this.#broadcast(room);
+    return new Response(null, {status: 101, webSocket: client});
+  }
+
+  webSocketMessage(socket, text) {
+    const room = this.#load();
+    if (!room) return expire(socket);
+    try {
+      this.#handle(room, socket.deserializeAttachment().key, parseMessage(text));
+    } catch (error) {
+      if (!(error instanceof IllegalAction)) throw error;
+      return send(socket, {type: 'error', message: error.message});
+    }
+    this.#save(room);
+    this.#broadcast(room);
+  }
+
+  webSocketClose(socket) {
+    socket.close();
+    this.#disconnected(socket);
+  }
+
+  webSocketError(socket) {
+    this.#disconnected(socket);
+  }
+
+  /** Runs when someone may have gone away, or when the game has been unused for long enough. */
+  async alarm() {
+    const room = this.#load();
+    if (!room) return;
+    if (Date.now() >= room.usedAt + this.expireMs) {
+      for (const socket of this.ctx.getWebSockets()) expire(socket);
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    // Restarts drop connections without telling us, so start those players' countdowns here
+    for (const player of room.players) {
+      if (player && !player.closedAt && this.#sockets(player.key).length === 0) player.closedAt = Date.now();
+    }
+    this.#save(room, {used: false});
+    this.#broadcast(room);
+  }
+
+  #handle(room, key, message) {
+    switch (message.type) {
+      case 'sit': return this.#sit(room, key, message);
+      case 'leave': return this.#leave(room, key);
+      case 'start': return this.#start(room, key);
+      case 'move': {
+        const seat = seatOf(room, key);
+        return changeGame(room, game => game.applyAction(seat, message.action, message.value));
+      }
+      case 'next':
+        seatOf(room, key);
+        return changeGame(room, game => game.startNextRound());
+      default:
+        throw new IllegalAction('Invalid message!');
+    }
+  }
+
+  /** Takes a seat that is empty or whose player is away. In the lobby, this also moves a player. */
+  #sit(room, key, {name, seat}) {
+    name = cleanName(name);
+    if (![0, 1, 2, 3].includes(seat)) throw new IllegalAction('Please choose a seat!');
+    const current = room.players.findIndex(player => player?.key === key);
+    const holder = room.players[seat];
+    if (room.game && current !== -1) throw new IllegalAction('You already have a seat in this game!');
+    if (holder && seat !== current && !this.#isAway(holder)) throw new IllegalAction('That seat is taken!');
+    const sameName = player => player.name.toLowerCase() === name.toLowerCase();
+    if (room.players.some((player, i) => player && i !== seat && i !== current && sameName(player))) {
+      throw new IllegalAction(`Someone in this game is already called ${name}!`);
+    }
+    // Replacing the player means that the previous one's key stops working
+    if (current !== -1) room.players[current] = null;
+    room.players[seat] = {key, name, left: false, closedAt: null};
+    if (room.game) room.game.names[seat] = name;
+  }
+
+  /** Gives up a seat. Once the game has started, the player can return until someone takes it. */
+  #leave(room, key) {
+    const seat = seatOf(room, key);
+    if (room.game) room.players[seat].left = true;
+    else room.players[seat] = null;
+  }
+
+  #start(room, key) {
+    if (room.game) throw new IllegalAction('The game has already started!');
+    seatOf(room, key);
+    if (room.players.includes(null)) throw new IllegalAction('All four seats must be taken first!');
+    room.game = new Game(room.players.map(player => player.name)).save();
+  }
+
+  #disconnected(socket) {
+    const room = this.#load();
+    const key = socket.deserializeAttachment()?.key;
+    const player = room?.players.find(player => player?.key === key);
+    if (!player || this.#sockets(key).some(other => other !== socket)) return;
+    player.closedAt = Date.now();
+    this.#save(room, {used: false});
+    this.#broadcast(room);
+  }
+
+  #load() {
+    return this.ctx.storage.kv.get('room');
+  }
+
+  #save(room, {used = true} = {}) {
+    if (used) room.usedAt = Date.now();
+    this.ctx.storage.kv.put('room', room);
+    const times = room.players.filter(Boolean).map(player => this.#awayAt(player)).filter(time => time > Date.now());
+    // This isn't awaited, but replies are held back until it has been stored
+    this.ctx.storage.setAlarm(Math.min(...times, room.usedAt + this.expireMs));
+  }
+
+  #sockets(key) {
+    return this.ctx.getWebSockets(key).filter(socket => socket.readyState === WebSocket.OPEN);
+  }
+
+  /** When a player will count as away, if nothing more is heard from them. */
+  #awayAt(player) {
+    if (player.left) return 0;
+    const heard = this.#sockets(player.key).map(socket =>
+      this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? socket.deserializeAttachment().since);
+    if (heard.length > 0) return Math.max(...heard) + this.silentMs;
+    return (player.closedAt ?? Date.now()) + this.closedMs;
+  }
+
+  /** Whether someone else may take this player's seat. Until they do, the player can come back. */
+  #isAway(player) {
+    return Date.now() >= this.#awayAt(player);
+  }
+
+  #broadcast(room) {
+    const seats = room.players.map(player => player && {name: player.name, away: this.#isAway(player)});
+    const game = room.game && Game.load(room.game);
+    for (const socket of this.ctx.getWebSockets()) {
+      const {key} = socket.deserializeAttachment() ?? {};
+      const seat = room.players.findIndex(player => player?.key === key);
+      send(socket, {
+        type: 'state',
+        started: game !== null,
+        you: seat === -1 ? null : seat,
+        seats,
+        game: game && seat !== -1 ? game.viewFor(seat) : null,
+      });
+    }
+  }
+}
+
+function send(socket, message) {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function expire(socket) {
+  // Browsers can be slow to notice the close, so tell them first
+  send(socket, {type: 'expired'});
+  socket.close(4004, 'This game has expired');
+}
+
+function parseMessage(text) {
+  if (typeof text === 'string' && text.length <= MAX_MESSAGE_LENGTH) {
+    try {
+      const message = JSON.parse(text);
+      if (message !== null && typeof message === 'object') return message;
+    } catch {
+      // Falls through to the error below
+    }
+  }
+  throw new IllegalAction('Invalid message!');
+}
+
+function cleanName(name) {
+  const clean = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+  // \p{C} is control characters and other invisible ones
+  if (clean === '' || [...clean].length > MAX_NAME_LENGTH || /\p{C}/u.test(clean)) {
+    throw new IllegalAction(`Please enter a name of up to ${MAX_NAME_LENGTH} characters!`);
+  }
+  return clean;
+}
+
+function seatOf(room, key) {
+  const seat = room.players.findIndex(player => player?.key === key);
+  if (seat === -1) throw new IllegalAction("You don't have a seat in this game!");
+  return seat;
+}
+
+function changeGame(room, change) {
+  if (!room.game) throw new IllegalAction("The game hasn't started yet!");
+  const game = Game.load(room.game);
+  change(game);
+  room.game = game.save();
+}

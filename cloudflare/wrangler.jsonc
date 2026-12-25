@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "buck",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-15",
+  "durable_objects": {
+    "bindings": [{"name": "GAMES", "class_name": "GameRoom"}]
+  },
+  "exports": {
+    "GameRoom": {"type": "durable-object", "storage": "sqlite"}
+  }
+}
