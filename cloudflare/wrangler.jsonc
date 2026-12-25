@@ -9,5 +9,11 @@
   },
   "exports": {
     "GameRoom": {"type": "durable-object", "storage": "sqlite"}
+  },
+  // Previews don't inherit bindings. Each one gets separate storage, so it can't touch real games
+  "previews": {
+    "durable_objects": {
+      "bindings": [{"name": "GAMES", "class_name": "GameRoom"}]
+    }
   }
 }
