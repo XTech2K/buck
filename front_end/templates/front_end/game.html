@@ -1,22 +1,21 @@
 {% extends "front_end/base.html" %}
+{% load static %}
 {% block title %}Buck game {{ code }}{% endblock %}
 {% block content %}
-<h1>Game {{ code }}</h1>
-<p>Score: team 1 has {{ view.scores.0 }}, team 2 has {{ view.scores.1 }}</p>
-<p>Tricks this round: team 1 has {{ view.taken.0 }}, team 2 has {{ view.taken.1 }}</p>
-<p>Trump: {{ view.trump|default:"none" }}</p>
-<table>
-  <tr><th>Player</th><th>Team</th><th>Bid</th><th>Played</th><th></th></tr>
-  {% for seat in seats %}
-  <tr>
-    <td>{{ seat.name }}{% if forloop.counter0 == view.player %} (you){% endif %}</td>
-    <td>{{ seat.team }}</td>
-    <td>{{ seat.bid|default:"" }}</td>
-    <td>{{ seat.played|default:"" }}</td>
-    <td>{% if seat.dealer %}Dealer{% endif %} {% if seat.waiting %}Waiting for them{% endif %}</td>
-  </tr>
-  {% endfor %}
-</table>
-<h2>Your hand</h2>
-<p id="hand">{{ view.hand|join:" " }}</p>
+<div id="game" data-code="{{ code }}" data-page="{% url 'game' code %}" data-state="{% url 'state' code %}" data-move="{% url 'move' code %}" data-next="{% url 'next' code %}">
+  <div class="bar">
+    <p>Game <strong class="code">{{ code }}</strong></p>
+    <p id="contract"></p>
+    <form method="post" action="{% url 'leave' code %}">{% csrf_token %}<button class="quiet">Leave game</button></form>
+  </div>
+  <table class="scores">
+    <thead><tr><th scope="col">Team</th><th scope="col">Round</th><th scope="col">Tricks</th><th scope="col">Points</th></tr></thead>
+    <tbody id="scores"></tbody>
+  </table>
+  <div class="table" id="table"></div>
+  <p class="status" id="status" aria-live="polite">Loading the game...</p>
+  <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+  <div class="actions row" id="actions"></div>
+</div>
+<script src="{% static 'front_end/game.js' %}"></script>
 {% endblock %}

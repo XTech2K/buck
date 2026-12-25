@@ -272,6 +272,22 @@ class TurnTests(unittest.TestCase):
         self.assertRaises(IllegalAction, game.start_next_round)
 
 
+class HelperTests(unittest.TestCase):
+    def test_legal_moves(self):
+        game = make_game(['9s', 'jd', 'ad 9h', '9c'], tricks=1)
+        self.assertEqual(game.legal_moves(2), [])
+        moves = game.legal_moves(1)
+        self.assertEqual(moves, ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'])
+        game = start(game, ['3', 'pass', 'pass', 'pass'])
+        game.apply_action(1, PLAYING, 'jd')
+        self.assertEqual(game.legal_moves(2), ['9h'])
+
+    def test_sort_hand(self):
+        hand = '9h jd ah jh ks tc'.split()
+        self.assertEqual(deck.sort_hand(hand, 'h'), 'jh jd ah 9h ks tc'.split())
+        self.assertEqual(deck.sort_hand(['js', 'as', 'jc'], None), ['as', 'js', 'jc'])
+
+
 class ViewTests(unittest.TestCase):
     def test_other_hands_are_never_in_a_view(self):
         """Checks every card in every view through whole rounds, including the special bids."""

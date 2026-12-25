@@ -1,25 +1,31 @@
 {% extends "front_end/base.html" %}
+{% load static %}
 {% block title %}Buck game {{ code }}{% endblock %}
-{# Reloads to show new players, but not while someone is typing their name #}
-{% block head %}{% if you %}<meta http-equiv="refresh" content="5;url={% url 'game' code %}">{% endif %}{% endblock %}
 {% block content %}
-<h1>Game {{ code }}</h1>
-<p>Share this code or page link with the other players. Partners sit across from each other.</p>
-<form method="post" action="{% url 'sit' code %}">
-  {% csrf_token %}
-  {% if you %}<input type="hidden" name="name" value="{{ you.name }}">
-  {% else %}<label>Your name <input name="name" maxlength="20" required></label>{% endif %}
-  <ul>
-    {% for seat in seats %}
-    <li>Seat {{ forloop.counter }} (team {% cycle '1' '2' %}):
-      {% if seat.player %}{{ seat.player.name }}{% if seat.player == you %} (you){% endif %}
-      {% else %}<button name="seat" value="{{ seat.number }}">Sit here</button>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</form>
-{% if you %}
-<form method="post" action="{% url 'start' code %}">{% csrf_token %}<button{% if not full %} disabled{% endif %}>Start game</button></form>
-<form method="post" action="{% url 'leave' code %}">{% csrf_token %}<button>Leave seat</button></form>
-{% endif %}
+<div id="waiting" data-state="{% url 'state' code %}" data-page="{% url 'game' code %}">
+  <h1>Game <span class="code">{{ code }}</span></h1>
+  <p>Share this code or the page link with the other players. Partners sit across from each other: seats 1 and 3, and seats 2 and 4.</p>
+  <form method="post" action="{% url 'sit' code %}">
+    {% csrf_token %}
+    {% if you %}<input type="hidden" name="name" value="{{ you.name }}">
+    {% else %}<label>Your name <input name="name" maxlength="20" autocomplete="nickname" required></label>{% endif %}
+    <ul class="seats">
+      {% for seat in seats %}
+      <li>
+        <span>{{ forloop.counter }}. {% if seat.player %}{{ seat.player.name }}{% if seat.player == you %} (you){% endif %}{% if seat.player.away %} <small>Away</small>{% endif %}{% else %}<small>Empty</small>{% endif %}</span>
+        {% if not seat.player or seat.player.away %}<button class="quiet" name="seat" value="{{ seat.number }}" aria-label="Sit in seat {{ forloop.counter }}">Sit here</button>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </form>
+  {% if you %}
+  {% if not full %}<p class="note">The game can start once all four seats are taken.</p>{% endif %}
+  <div class="row">
+    <form method="post" action="{% url 'start' code %}">{% csrf_token %}<button{% if not full %} disabled{% endif %}>Start game</button></form>
+    <form method="post" action="{% url 'leave' code %}">{% csrf_token %}<button class="quiet">Leave seat</button></form>
+  </div>
+  {% endif %}
+</div>
+{{ players|json_script:"players" }}
+<script src="{% static 'front_end/waiting.js' %}"></script>
 {% endblock %}

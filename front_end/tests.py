@@ -4,11 +4,12 @@ from unittest import mock
 
 from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase
+from django.utils import timezone
 
 import database
 from errors import IllegalAction
 from front_end import lobby
-from front_end.models import Player, SavedGame
+from front_end.models import AWAY_AFTER, Player, SavedGame
 from game import BIDDING, GOING_ALONG, ROUND_OVER, TRUMP
 
 
@@ -126,9 +127,8 @@ class SimultaneousMoveTests(TransactionTestCase):
         self.assertEqual(sorted(results), ['refused', 'seated'])
 
 
-def cards_on_page(response):
-    text = re.sub(r'<[^>]*>', ' ', response.content.decode())
-    return set(re.findall(r'\b[9tjqka][dhcs]\b', text))
+def cards_in(response):
+    return set(re.findall(r'"([9tjqka][dhcs])"', response.content.decode()))
 
 
 class LobbyTests(TestCase):
@@ -192,7 +192,7 @@ class LobbyTests(TestCase):
     def test_lobby_is_closed_once_started(self):
         url, saved = self.started_game()
         state = saved.state
-        for action in ['start/', 'leave/', 'sit/']:
+        for action in ['start/', 'sit/']:
             self.assertEqual(self.browsers[1].post(url + action, {'name': 'Bob', 'seat': 1}).status_code, 400)
         saved.refresh_from_db()
         self.assertEqual((saved.state, saved.players.count()), (state, 4))
@@ -204,17 +204,23 @@ class LobbyTests(TestCase):
     def test_each_player_only_gets_their_own_hand(self):
         url, saved = self.started_game()
         for seat, browser in enumerate(self.browsers):
-            response = browser.get(url)
-            self.assertEqual(cards_on_page(response), set(saved.state['hands'][seat]))
-            self.assertIn('no-store', response['Cache-Control'])
-            for player in saved.players.all():
-                self.assertNotContains(response, player.key)
+            response = browser.get(url + 'state/')
+            self.assertEqual(cards_in(response), set(saved.state['hands'][seat]))
+            page = browser.get(url)
+            self.assertEqual(cards_in(page), set())
+            for r in (response, page):
+                self.assertIn('no-store', r['Cache-Control'])
+                for player in saved.players.all():
+                    self.assertNotContains(r, player.key)
 
     def test_strangers_see_nothing(self):
         url, saved = self.started_game()
-        response = Client().get(url)
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(cards_on_page(response), set())
+        for path in [url, url + 'state/']:
+            response = Client().get(path)
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(cards_in(response), set())
+        self.assertEqual(Client().post(url + 'move/', {'action': 'bidding', 'value': '3'}).status_code, 400)
+        self.assertEqual(Client().post(url + 'next/').status_code, 400)
 
     def test_names_are_escaped(self):
         response = self.browsers[0].get(self.create('<b>Ann</b>'))
@@ -223,3 +229,72 @@ class LobbyTests(TestCase):
 
     def test_forms_need_a_csrf_token(self):
         self.assertEqual(Client(enforce_csrf_checks=True).post('/buck/', {'name': 'Ann'}).status_code, 403)
+
+    def test_play_a_round(self):
+        url, saved = self.started_game()
+        rounds = 0
+        for _ in range(60):
+            views = [browser.get(url + 'state/').json() for browser in self.browsers]
+            if views[0]['phase'] == 'round_over':
+                self.assertEqual(views[0]['scores'], views[0]['round_points'])
+                self.assertEqual(self.browsers[3].post(url + 'next/').json()['phase'], BIDDING)
+                self.assertEqual(self.browsers[2].post(url + 'next/').status_code, 400)
+                rounds += 1
+                break
+            seat = views[0]['waiting_on'][0]
+            for other in set(range(4)) - set(views[0]['waiting_on']):
+                self.assertEqual(views[other]['moves'], [])
+                self.assertEqual(self.browsers[other].post(url + 'move/', {'action': views[0]['phase'], 'value': 'pass'}).status_code, 400)
+            move = {'action': views[seat]['phase'], 'value': views[seat]['moves'][0]}
+            self.assertEqual(self.browsers[seat].post(url + 'move/', move).status_code, 200)
+        self.assertEqual(rounds, 1)
+
+    def test_bad_moves(self):
+        url, saved = self.started_game()
+        for data in [{}, {'action': 'bidding'}, {'action': 'bidding', 'value': 'x'}, {'action': 'playing', 'value': '9h'}]:
+            with self.subTest(data=data):
+                response = self.browsers[1].post(url + 'move/', data)
+                self.assertEqual(response.status_code, 400)
+                self.assertTrue(response.json()['error'])
+
+    def disconnect(self, saved, seat):
+        saved.players.filter(seat=seat).update(last_seen=timezone.now() - 2 * AWAY_AFTER)
+
+    def test_disconnected_player_can_come_back(self):
+        url, saved = self.started_game()
+        self.disconnect(saved, 1)
+        self.assertEqual(self.browsers[0].get(url + 'state/').json()['away'], [False, True, False, False])
+        view = self.browsers[1].get(url + 'state/').json()
+        self.assertEqual((view['player'], view['away']), (1, [False] * 4))
+
+    def test_leaving_opens_the_seat_until_the_player_returns(self):
+        url, saved = self.started_game()
+        self.assertRedirects(self.browsers[1].post(url + 'leave/'), '/buck/')
+        # A page left open in the background doesn't count as coming back
+        self.assertEqual(self.browsers[1].get(url + 'state/').json()['away'][1], True)
+        self.assertEqual(self.browsers[1].get(url).status_code, 200)
+        self.assertEqual(self.browsers[1].get(url + 'state/').json()['away'][1], False)
+
+    def test_someone_else_can_take_over(self):
+        url, saved = self.started_game()
+        eve = Client()
+        self.assertEqual(eve.post(url + 'sit/', {'name': 'Eve', 'seat': 1}).status_code, 400)
+        self.disconnect(saved, 1)
+        self.assertContains(eve.get(url), 'Take over for Bob', status_code=403)
+        # Players already in the game can't take a second hand
+        self.assertEqual(self.browsers[0].post(url + 'sit/', {'name': 'Eve', 'seat': 1}).status_code, 400)
+        self.assertEqual(eve.post(url + 'sit/', {'name': 'Ann', 'seat': 1}).status_code, 400)
+        self.assertRedirects(eve.post(url + 'sit/', {'name': 'Eve', 'seat': 1}), url)
+        view = eve.get(url + 'state/').json()
+        self.assertEqual((view['player'], view['names']), (1, ['Ann', 'Eve', 'Cy', 'Di']))
+        self.assertEqual(set(view['hand']), set(saved.state['hands'][1]))
+        # Bob is out, and can't see or play the hand any more
+        self.assertEqual(self.browsers[1].get(url + 'state/').status_code, 403)
+        self.assertEqual(self.browsers[1].post(url + 'move/', {'action': 'bidding', 'value': '3'}).status_code, 400)
+        self.assertEqual(eve.post(url + 'move/', {'action': 'bidding', 'value': '3'}).status_code, 200)
+
+    def test_abandoned_lobby_seat_can_be_taken(self):
+        url = self.full_game()
+        self.disconnect(SavedGame.objects.get(), 1)
+        self.assertRedirects(Client().post(url + 'sit/', {'name': 'Eve', 'seat': 1}), url)
+        self.assertEqual([p.name for p in Player.objects.order_by('seat')], ['Ann', 'Eve', 'Cy', 'Di'])

@@ -1,7 +1,22 @@
 {% extends "front_end/base.html" %}
 {% block title %}Buck game {{ code }}{% endblock %}
 {% block content %}
-<h1>Game {{ code }}</h1>
-<p>This game has started, and you're not one of its players. If you were playing, open this page in the browser you joined with.</p>
-<p><a href="{% url 'lobby' %}">Back to the lobby</a></p>
+<h1>Game <span class="code">{{ code }}</span> has started</h1>
+{% if open %}
+<p>You can take over for a player who is away. You'll get their hand, and carry on where they left off.</p>
+<form method="post" action="{% url 'sit' code %}">
+  {% csrf_token %}
+  <label>Your name <input name="name" maxlength="20" autocomplete="nickname" required></label>
+  <ul class="seats">
+    {% for seat in seats %}
+    <li><span>{{ forloop.counter }}. {{ seat.player.name }}{% if seat.player.away %} <small>Away</small>{% endif %}</span>
+      {% if seat.player.away %}<button class="quiet" name="seat" value="{{ seat.number }}" aria-label="Take over for {{ seat.player.name }}">Take over</button>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</form>
+{% else %}
+<p>All four players are here, so there's no seat to take. If someone drops out, their seat opens up after about a minute and a half.</p>
+{% endif %}
+<p>Were you playing? Open this page in the browser you joined with to go straight back to your seat.</p>
+<p><a href="{% url 'game' code %}">Check again</a> or <a href="{% url 'lobby' %}">go to the lobby</a></p>
 {% endblock %}

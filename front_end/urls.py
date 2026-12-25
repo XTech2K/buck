@@ -8,4 +8,7 @@ urlpatterns = [
     path("buck/<str:code>/sit/", views.sit, name="sit"),
     path("buck/<str:code>/leave/", views.leave, name="leave"),
     path("buck/<str:code>/start/", views.start, name="start"),
+    path("buck/<str:code>/state/", views.state, name="state"),
+    path("buck/<str:code>/move/", views.move, name="move"),
+    path("buck/<str:code>/next/", views.next_round, name="next"),
 ]

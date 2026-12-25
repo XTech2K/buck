@@ -51,6 +51,7 @@ class Game:
         self.hands = deck.deal()
         self.tricks = [[None] * 4 for _ in range(6)]
         self.taken = [0, 0]
+        self.round_points = [0, 0]
 
     def to_json(self):
         """Everything needed to save the game, including every hand. Never send this to a player."""
@@ -63,7 +64,8 @@ class Game:
         return {
             'player': player,
             'names': self.names,
-            'hand': self.hands[player],
+            'hand': deck.sort_hand(self.hands[player], self.trump),
+            'moves': self.legal_moves(player),
             'phase': self.phase,
             'waiting_on': self.waiting_on(),
             'dealer': self.dealer,
@@ -81,6 +83,8 @@ class Game:
             'leader': self.leader,
             'taken': self.taken,
             'scores': self.scores,
+            'round_points': self.round_points,
+            'made_bid': bid.made_bid(self) if self.phase in (ROUND_OVER, GAME_OVER) else None,
             'winning_team': self.winning_team() if self.phase == GAME_OVER else None,
         }
 
@@ -147,6 +151,34 @@ class Game:
         if not isinstance(value, str):
             raise IllegalAction("Invalid move!")
         handlers[self.phase](player, value.strip().lower())
+
+    def legal_moves(self, player):
+        """Every value the player could give apply_action right now."""
+        if player not in self.waiting_on():
+            return []
+        if self.phase == BIDDING:
+            return self._allowed(
+                [b + modifier for b in bid.BIDS for modifier in ['l', 'h', '']],
+                lambda value: bid.validate_bid(value, self.winning_bid(), player == self.dealer))
+        if self.phase == TRUMP:
+            return list(deck.SUITS)
+        if self.phase == GOING_ALONG:
+            return ['y', 'n']
+        if self.phase == EXCHANGE:
+            return list(self.hands[player])
+        return self._allowed(
+            self.hands[player],
+            lambda card: deck.validate_play(card, self.hands[player], self.trump, self.led_suit()))
+
+    @staticmethod
+    def _allowed(values, validate):
+        allowed = []
+        for value in values:
+            try:
+                allowed.append(validate(value))
+            except IllegalAction:
+                pass
+        return allowed
 
     def start_next_round(self):
         if self.phase != ROUND_OVER:

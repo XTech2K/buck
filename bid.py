@@ -35,15 +35,20 @@ def validate_going_along(answer):
         return 'n'
     raise IllegalAction("Please answer y or n!")
 
+def made_bid(game):
+    return game.folded or game.taken[game.highest_bidder % 2] >= min(value(game.winning_bid()), 6)
+
 def update_scores(game):
+    """Scores the round, and records what each team gained or lost in round_points."""
     bid_value = value(game.winning_bid())
     bidding = game.highest_bidder % 2
-    if game.folded:
-        game.scores[bidding] += bid_value
-        return
     non_bidding = (bidding + 1) % 2
-    game.scores[bidding] += bid_value if game.taken[bidding] >= min(bid_value, 6) else -max(bid_value, 6)
-    game.scores[non_bidding] += game.taken[non_bidding] if game.taken[non_bidding] > 0 else -max(bid_value, 6)
+    points = [0, 0]
+    points[bidding] = bid_value if made_bid(game) else -max(bid_value, 6)
+    if not game.folded:
+        points[non_bidding] = game.taken[non_bidding] if game.taken[non_bidding] > 0 else -max(bid_value, 6)
+    game.round_points = points
+    game.scores = [score + gained for score, gained in zip(game.scores, points)]
 
 def validate_bid(bid_str, prev_str, is_dealer):
     if len(bid_str) == 0:

@@ -1,4 +1,10 @@
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
+
+# Browsers check in every few seconds, but may slow to once a minute in a background tab
+AWAY_AFTER = timedelta(seconds=90)
 
 
 class SavedGame(models.Model):
@@ -22,6 +28,13 @@ class Player(models.Model):
     key = models.CharField(max_length=64)
     seat = models.PositiveSmallIntegerField()
     name = models.CharField(max_length=20)
+    # Empty if the player chose to leave a game that had started
+    last_seen = models.DateTimeField(null=True, default=timezone.now)
+
+    @property
+    def away(self):
+        """Whether someone else may take this seat. Until they do, the player can just come back."""
+        return self.last_seen is None or timezone.now() - self.last_seen > AWAY_AFTER
 
     class Meta:
         constraints = [

@@ -52,6 +52,13 @@ def start_game(saved, names):
     _save(saved, game)
 
 
+def rename_player(saved, seat, name):
+    """Changes a name in a game that has started, which must be locked."""
+    game = _load(saved)
+    game.names[seat] = name
+    _save(saved, game)
+
+
 def _change(id, change):
     with locked(id) as saved:
         game = _load(saved)

@@ -46,6 +46,18 @@ def true_suit(card, trump):
     return suit
 
 
+def sort_hand(hand, trump):
+    """Groups cards by suit with trump first, and the best cards first in each suit."""
+    suits = sorted(['s', 'h', 'c', 'd'], key=lambda suit: suit != trump)
+    # With no trump there are no bowers, which any modifier tells eval_card
+    modifier = 'h' if trump is None else None
+
+    def order(card):
+        suit = true_suit(card, trump)
+        return suits.index(suit), -eval_card(card, trump, suit, modifier)
+    return sorted(hand, key=order)
+
+
 def validate_play(card, hand, trump, led):
     if card not in hand:
         raise IllegalAction("You don't have the card {}!".format(card))
