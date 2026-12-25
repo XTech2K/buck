@@ -2,7 +2,7 @@ from errors import IllegalAction
 
 
 BIDS = ['pass', '3', '4', '5', '6', '12', '24', '48']
-MODIFIERS = ['l', 'h']
+MODIFIERS = ['l', 'h'] # low and high, which have no trump suit
 
 
 class Bid:
@@ -21,11 +21,12 @@ def parse_bid(bid):
     return Bid(bid[:-1], bid[-1]) if bid[-1] in MODIFIERS else Bid(bid, None)
 
 def rank(bid):
-    # A regular bid beats a no trump or low bid of the same count. No trump and low rank equally.
-    return BIDS.index(bid.value) * 2 + (1 if bid.modifier is None else 0)
+    # At the same count, a high bid beats a low bid, and a trump bid beats both
+    order = MODIFIERS + [None]
+    return BIDS.index(bid.value) * len(order) + order.index(bid.modifier)
 
 def can_fold(bid):
-    # The other team must go along with a 3 bid, and with any no trump or low bid
+    # The other team must go along with a 3 bid, and with any high or low bid
     return modifier(bid) is None and value(bid) >= 4
 
 def validate_going_along(answer):

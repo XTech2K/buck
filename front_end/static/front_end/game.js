@@ -30,7 +30,7 @@ function el(tag, className, text) {
 function bidName(bid) {
   if (bid === 'pass') return 'Pass';
   if (bid === '48') return 'Hasenpfeffer (48)';
-  if (bid.endsWith('h')) return bid.slice(0, -1) + ' No Trump';
+  if (bid.endsWith('h')) return bid.slice(0, -1) + ' High';
   if (bid.endsWith('l')) return bid.slice(0, -1) + ' Low';
   return bid;
 }

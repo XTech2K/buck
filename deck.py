@@ -49,7 +49,7 @@ def true_suit(card, trump):
 def sort_hand(hand, trump):
     """Groups cards by suit with trump first, and the best cards first in each suit."""
     suits = sorted(['s', 'h', 'c', 'd'], key=lambda suit: suit != trump)
-    # With no trump there are no bowers, which any modifier tells eval_card
+    # Without a trump suit there are no bowers, which any modifier tells eval_card
     modifier = 'h' if trump is None else None
 
     def order(card):

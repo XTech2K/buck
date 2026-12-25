@@ -72,7 +72,7 @@ class BidTests(unittest.TestCase):
         for junk in ['', 'h', '7', 'three']:
             self.check(junk, None, False)
 
-    def test_no_trump_and_low_are_only_4_to_6(self):
+    def test_high_and_low_are_only_4_to_6(self):
         for modifier in 'hl':
             for count in ['4', '5', '6']:
                 self.check(count + modifier, None, True)
@@ -84,7 +84,11 @@ class BidTests(unittest.TestCase):
         self.check('4', '4l', True)
         self.check('4h', '4', False)
         self.check('4l', '4h', False)
-        self.check('4h', '4l', False)
+        self.check('4h', '4l', True)
+        self.check('4h', '4h', False)
+        self.check('4l', '4l', False)
+        self.check('5l', '4h', True)
+        self.check('4h', '5l', False)
         self.check('5l', '4', True)
         self.check('3', '4h', False)
         self.check('4', '4', False)
@@ -164,7 +168,7 @@ class RoundTests(unittest.TestCase):
         self.assertRaises(IllegalAction, game.apply_action, 2, PLAYING, 'ad')
         game.apply_action(2, PLAYING, '9h')
 
-    def test_no_trump_and_low(self):
+    def test_high_and_low(self):
         # Player 1 bids, so player 2 leads diamonds
         cards = ['ah', 'kd', 'td', 'jd']
         self.assertEqual(self.first_trick(cards, ['4h', 'pass', 'pass', 'pass']), 1)
