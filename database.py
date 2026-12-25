@@ -1,40 +1,54 @@
-import sqlite3
+"""Stores games between turns. Django must be set up before importing this."""
+import json
 
+from django.db import transaction
+from django.utils import timezone
+
+from front_end.models import SavedGame
 from game import Game
 
+GameNotFound = SavedGame.DoesNotExist
 
-class Database:
-    def __init__(self, reset=False):
-        self.database = sqlite3.connect("db.sqlite3", check_same_thread=False)
-        cur = self.database.cursor()
-        if reset:
-            try:
-                cur.execute("DROP TABLE game")
-            except sqlite3.OperationalError:
-                print("no table found") # TODO: Improve error message here?
-        try:
-            cur.execute("CREATE TABLE game(id, json)")
-        except sqlite3.OperationalError:
-            print("table already exists")
-        self.database.commit()
 
-    def create_game(self):
-        cur = self.database.cursor()
-        cur.execute("SELECT id from game")
-        games = set(map(int, cur.fetchall()))
-        id = 0 if len(games) == 0 else max(games) + 1
-        game = Game(id=id)
-        cur.execute("INSERT into game VALUES(?, ?)", (str(id), game.to_json()))
-        self.database.commit()
-        return game
-    
-    def get_game(self, id):
-        cur = self.database.cursor()
-        cur.execute("SELECT json FROM game WHERE id = ?", str(id))
-        json = cur.fetchone()[0]
-        return None if len(json) == 0 else Game(json_string=json)
-    
-    def update_game(self, game):
-        cur = self.database.cursor()
-        cur.execute("UPDATE game SET json = ? WHERE id = ?", (game.to_json(), str(game.game_id)))
-        self.database.commit()
+def create_game():
+    with transaction.atomic():
+        saved = SavedGame.objects.create()
+        game = Game(id=saved.pk)
+        _save(saved, game)
+    return game
+
+
+def get_game(id):
+    """Raises GameNotFound if there is no such game."""
+    return _load(SavedGame.objects.get(pk=id))
+
+
+def apply_action(id, player, action, value):
+    """Applies one player's move and returns the updated game. Raises GameNotFound, or
+    IllegalAction if the move isn't allowed, in which case nothing is saved."""
+    return _change(id, lambda game: game.apply_action(player, action, value))
+
+
+def start_next_round(id):
+    return _change(id, lambda game: game.start_next_round())
+
+
+def _change(id, change):
+    with transaction.atomic():
+        # Writing first locks the game until the transaction ends, so simultaneous moves wait for
+        # each other. select_for_update would do the same in Postgres, but SQLite ignores it.
+        SavedGame.objects.filter(pk=id).update(updated_at=timezone.now())
+        saved = SavedGame.objects.get(pk=id)
+        game = _load(saved)
+        change(game)
+        _save(saved, game)
+    return game
+
+
+def _load(saved):
+    return Game(json_string=json.dumps(saved.state))
+
+
+def _save(saved, game):
+    saved.state = json.loads(game.to_json())
+    saved.save()

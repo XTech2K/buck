@@ -1,6 +1,7 @@
+import os
+
 import game as rules
 
-from database import Database
 from errors import IllegalAction
 
 PROMPTS = {
@@ -21,7 +22,8 @@ def card_at(hand, index):
     return hand[int(index)]
 
 
-def take_turn(game):
+def take_turn(db, game):
+    """Asks one player for their move and returns the updated game."""
     player = game.waiting_on()[0]
     phase = game.phase
     hand = game.hands[player]
@@ -35,41 +37,41 @@ def take_turn(game):
     try:
         if phase in (rules.EXCHANGE, rules.PLAYING):
             value = card_at(hand, value)
-        game.apply_action(player, phase, value)
+        game = db.apply_action(game.game_id, player, phase, value)
     except IllegalAction as error:
         print(error)
 
     if sum(game.taken) > tricks_taken:
         card = game.tricks[tricks_taken][game.leader]
         print("This trick is won by {} with {}!".format(game.names[game.leader], card))
+    return game
 
 
 def play_round(db, game):
     for i in range(4):
         print("{}'s hand: {}".format(game.names[i], game.hands[i]))
     while game.waiting_on():
-        take_turn(game)
-        db.update_game(game)
+        game = take_turn(db, game)
     print("Scores updated to {}".format(game.scores))
+    return game
 
 
-def main():
-    db = Database(reset=True)
+def main(db):
     game = db.create_game()
     print("Game ID: {}".format(game.game_id))
 
-    names = ['0', '1', '2', '3'] # TODO: player customizable names
-    game.names = names
-
-    play_round(db, game)
+    game = play_round(db, game)
     while game.phase != rules.GAME_OVER:
-        game.start_next_round()
-        db.update_game(game)
-        play_round(db, game)
+        game = play_round(db, db.start_next_round(game.game_id))
 
     team = game.winning_team()
     print("{} and {} win {} to {}!".format(game.names[team], game.names[team + 2], game.scores[team], game.scores[1 - team]))
 
 
 if __name__ == "__main__":
-    main()
+    import django
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'web_project.settings')
+    django.setup()
+
+    import database
+    main(database)

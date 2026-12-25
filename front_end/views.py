@@ -1,10 +1,7 @@
 import os
 
-from database import Database
-from django.shortcuts import render
-from django.http import HttpResponse
-
-db = Database()
+import database
+from django.http import Http404, HttpResponse
 
 def get_html(filename):
     file = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "html", "{}".format(filename)))
@@ -17,6 +14,9 @@ def lobby(request):
     return HttpResponse("Lobby not implemented yet!")
 
 def game(request, id):
-    json = db.get_game(id).to_json(pretty=True)
+    try:
+        json = database.get_game(id).to_json(pretty=True)
+    except database.GameNotFound:
+        raise Http404("No such game")
     html = get_html("game.html")
     return HttpResponse(html.format(id=id, json=json))

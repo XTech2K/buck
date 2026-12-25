@@ -272,14 +272,26 @@ class TurnTests(unittest.TestCase):
 
 
 class FakeDatabase:
-    def __init__(self, reset=False):
-        pass
+    """Stands in for the database module, so that these tests don't need Django."""
 
     def create_game(self):
-        return Game(id=0)
+        self.json = Game(id=0).to_json()
+        return self.get_game(0)
 
-    def update_game(self, game):
-        game.to_json()
+    def get_game(self, id):
+        return Game(json_string=self.json)
+
+    def apply_action(self, id, *action):
+        game = self.get_game(id)
+        game.apply_action(*action)
+        self.json = game.to_json()
+        return game
+
+    def start_next_round(self, id):
+        game = self.get_game(id)
+        game.start_next_round()
+        self.json = game.to_json()
+        return game
 
 
 class ConsoleTests(unittest.TestCase):
@@ -298,8 +310,8 @@ class ConsoleTests(unittest.TestCase):
             random.seed(seed)
             output = io.StringIO()
             with self.subTest(seed=seed), mock.patch('builtins.input', fake_input), \
-                    mock.patch('main.Database', FakeDatabase), contextlib.redirect_stdout(output):
-                main.main()
+                    contextlib.redirect_stdout(output):
+                main.main(FakeDatabase())
             self.assertRegex(output.getvalue().splitlines()[-1], r'^\d and \d win -?\d+ to -?\d+!$')
 
 

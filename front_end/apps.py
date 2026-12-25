@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class BuckConfig(AppConfig):
+class FrontEndConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
-    name = 'buck'
+    name = 'front_end'
