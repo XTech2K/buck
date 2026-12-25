@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buck</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="buck.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <p class="error" id="error" role="alert"></p>
+  <noscript><p>This game needs JavaScript.</p></noscript>
+
+  <section id="lobby" hidden>
+    <h1>Buck</h1>
+    <div class="choices">
+      <form id="create">
+        <h2>Start a new game</h2>
+        <label>Your name <input name="name" maxlength="20" autocomplete="nickname" required></label>
+        <button>Create game</button>
+      </form>
+      <form id="find">
+        <h2>Join a game</h2>
+        <label>Game code <input name="game" maxlength="6" autocomplete="off" autocapitalize="characters" required></label>
+        <button>Find game</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Choosing a seat, both before the game starts and when taking over from someone -->
+  <section id="seating" hidden>
+    <h1>Game <span class="code"></span></h1>
+    <p id="seating-help"></p>
+    <form id="sit">
+      <label id="name-field">Your name <input name="name" maxlength="20" autocomplete="nickname" required></label>
+      <ul class="seats" id="seats"></ul>
+    </form>
+    <p class="note" id="seating-note"></p>
+    <div class="row" id="seated-actions">
+      <button id="start" type="button">Start game</button>
+      <button id="stand" type="button" class="quiet">Leave seat</button>
+    </div>
+    <p id="to-lobby"><a href="/">Go to the lobby</a></p>
+  </section>
+
+  <section id="game" hidden>
+    <div class="bar">
+      <p>Game <strong class="code"></strong></p>
+      <p id="contract"></p>
+      <button id="leave" type="button" class="quiet">Leave game</button>
+    </div>
+    <table class="scores">
+      <thead><tr><th scope="col">Team</th><th scope="col">Round</th><th scope="col">Tricks</th><th scope="col">Points</th></tr></thead>
+      <tbody id="scores"></tbody>
+    </table>
+    <div class="table" id="table"></div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+    <div class="actions row" id="actions"></div>
+  </section>
+</main>
+</body>
+</html>
