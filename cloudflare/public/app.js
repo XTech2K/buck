@@ -15,11 +15,13 @@ let lastSent = null;
 let waiting = false;
 let leaving = false;
 let endShown = false;
+let renaming = null; // What the pop-up renames: 'player', or a team's number
 
 function show(section) {
   for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
   // The history belongs to a game that this player is no longer in
   if (section !== 'game') byId('history').close();
+  if (section !== 'seating') byId('rename').close();
 }
 
 function showError(text) {
@@ -95,7 +97,7 @@ function draw() {
 }
 
 function drawSeating() {
-  const {started, you, seats} = state;
+  const {started, you, seats, teams} = state;
   const full = !seats.includes(null);
   const open = seats.some(seat => seat?.away || seat?.bot);
   if (!started) {
@@ -111,19 +113,25 @@ function drawSeating() {
   byId('name-field').hidden = you !== null || (started && !open);
   // Browsers won't submit a form with an empty required field, even a hidden one, unless it's disabled
   byId('sit').elements.name.disabled = byId('name-field').hidden;
+  // Someone who leaves their seat keeps the name they had in it
+  if (you !== null) byId('sit').elements.name.value = seats[you].name;
+  if (you === null || (renaming !== 'player' && you !== 0)) byId('rename').close();
   byId('seated-actions').hidden = you === null;
   byId('start').disabled = !full;
   byId('to-lobby').hidden = you !== null;
 
-  byId('teams').replaceChildren(...['Team A', 'Team B'].map((name, team) => {
+  byId('teams').replaceChildren(...teams.map((name, team) => {
     const node = el('section', 'team');
     const heading = el('h2', '', name);
     heading.id = `team-${team}`;
     if (you !== null && you % 2 === team) heading.append(' ', el('small', '', 'Your team'));
+    const header = el('header');
+    header.append(heading);
+    if (you === 0 && !started) header.append(renameButton(team, 'Rename', `Rename ${name}`));
     const list = el('ul', 'seats');
     list.setAttribute('aria-labelledby', heading.id);
     list.append(...[team, team + 2].map(seat => seatRow(seat, name)));
-    node.append(heading, list);
+    node.append(header, list);
     return node;
   }));
 }
@@ -146,6 +154,7 @@ function seatRow(seat, team) {
     button.setAttribute('aria-label', (started ? `Take over from ${player.name}, seat ${seat + 1}` : `Sit here, seat ${seat + 1}`) + `, ${team}`);
     buttons.append(button);
   }
+  if (seat === you && !started) buttons.append(renameButton('player', 'Change name', 'Change your name'));
   // People who aren't in the game can't change its bots
   if (you !== null && !started && open && seat !== you) {
     buttons.append(player?.bot
@@ -155,6 +164,36 @@ function seatRow(seat, team) {
   row.append(buttons);
   return row;
 }
+
+/** A button that opens the pop-up for changing the player's own name or a team's. */
+function renameButton(what, text, label) {
+  const button = el('button', 'quiet', text);
+  button.type = 'button';
+  button.dataset.value = `rename-${what}`;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', () => {
+    const own = what === 'player';
+    const input = byId('rename-form').elements.name;
+    renaming = what;
+    byId('rename-title').textContent = label;
+    byId('rename-help').textContent = own ? '' : 'Leave this blank to go back to the usual name.';
+    input.required = own;
+    input.value = own ? state.seats[state.you].name : state.teams[what];
+    byId('rename').showModal();
+    input.focus();
+    input.select();
+  });
+  return button;
+}
+
+byId('rename-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (waiting) return;
+  const name = new FormData(event.target).get('name');
+  // Closed first, since errors are shown on the page behind it
+  byId('rename').close();
+  send(renaming === 'player' ? {type: 'rename', name} : {type: 'renameTeam', team: renaming, name});
+});
 
 byId('create').addEventListener('submit', async event => {
   event.preventDefault();
@@ -221,8 +260,11 @@ for (const button of document.querySelectorAll('.open-rules')) button.addEventLi
 byId('open-history').addEventListener('click', () => byId('history').showModal());
 for (const popup of document.querySelectorAll('.popup')) {
   popup.querySelector('.close').addEventListener('click', () => popup.close());
-  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
-  popup.addEventListener('click', event => { if (event.target === popup) popup.close(); });
+  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it. Selecting
+  // text and letting go out there also counts as a click, so check that the press started there too
+  let pressedOutside = false;
+  popup.addEventListener('pointerdown', event => { pressedOutside = event.target === popup; });
+  popup.addEventListener('click', event => { if (event.target === popup && pressedOutside) popup.close(); });
 }
 
 if (code) {

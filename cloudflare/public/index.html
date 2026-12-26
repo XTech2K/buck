@@ -68,6 +68,19 @@
     <p class="note" id="hand-help">Drag cards to reorder your hand.</p>
   </section>
 
+  <!-- For a player's own name, and for the teams' names. app.js fills it in -->
+  <dialog id="rename" class="popup" aria-labelledby="rename-title">
+    <header>
+      <h2 id="rename-title"></h2>
+      <button type="button" class="quiet close">Close</button>
+    </header>
+    <form class="popup-body" id="rename-form">
+      <label>New name <input name="name" maxlength="20" autocomplete="off"></label>
+      <p id="rename-help"></p>
+      <button>Save</button>
+    </form>
+  </dialog>
+
   <!-- These describe what src/game.js and src/bid.js do, so change them together -->
   <dialog id="rules" class="popup" aria-labelledby="rules-title">
     <header>
@@ -159,7 +172,7 @@
   </dialog>
 
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
-  <footer class="version">Version 1.4</footer>
+  <footer class="version">Version 1.6</footer>
 </main>
 </body>
 </html>

@@ -8,6 +8,7 @@ import {playerKey} from './player.js';
 const MAX_NAME_LENGTH = 20;
 const MAX_MESSAGE_LENGTH = 1000;
 const SECOND = 1000;
+const TEAMS = ['Team A', 'Team B'];
 const BOT_NAMES = ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)'];
 const DAY = 24 * 60 * 60 * SECOND;
 
@@ -15,12 +16,15 @@ const DAY = 24 * 60 * 60 * SECOND;
  * One game, from its lobby to its end, and everyone connected to it.
  *
  * Browsers hold a WebSocket open and send
- * {type: 'sit' | 'leave' | 'addBot' | 'removeBot' | 'start' | 'move' | 'ready' | 'next', ...}.
+ * {type: 'sit' | 'rename' | 'renameTeam' | 'leave' | 'addBot' | 'removeBot' | 'start' | 'move' | 'ready' | 'next', ...}.
  * After every change, each one is sent {type: 'state', ...} with only what that player may know.
  * They can also be sent {type: 'error', message}, or {type: 'expired'} when the game is deleted.
  *
  * A bot's seat has {bot: true} and no key. Bots move from the alarm, so that people can follow the play
  * and so that a restart doesn't lose their turn.
+ *
+ * Names can change until the game starts. room.teamNames has the names that the first seat's player has
+ * given the teams, with null for a team that has none. It's missing until one is named.
  *
  * After a round, the next dealer deals once everyone is ready or a countdown ends. room.deal has who has
  * said that they're ready and when the countdown ends, or is null at other times.
@@ -148,6 +152,8 @@ export class GameRoom extends DurableObject {
   #handle(room, key, message) {
     switch (message.type) {
       case 'sit': return this.#sit(room, key, message);
+      case 'rename': return this.#rename(room, key, message);
+      case 'renameTeam': return this.#renameTeam(room, key, message);
       case 'leave': return this.#leave(room, key);
       case 'addBot': return this.#addBot(room, key, message);
       case 'removeBot': return this.#removeBot(room, key, message);
@@ -177,19 +183,42 @@ export class GameRoom extends DurableObject {
 
   /** Takes a seat that is empty, a bot's, or whose player is away. In the lobby, this also moves a player. */
   #sit(room, key, {name, seat}) {
-    name = cleanName(name);
+    name = cleanPlayerName(name);
     if (!isSeat(seat)) throw new IllegalAction('Please choose a seat!');
     const current = room.players.findIndex(player => player?.key === key);
     const holder = room.players[seat];
     if (room.game && current !== -1) throw new IllegalAction('You already have a seat in this game!');
     if (holder && seat !== current && !holder.bot && !this.#isAway(holder)) throw new IllegalAction('That seat is taken!');
-    const sameName = player => player.name.toLowerCase() === name.toLowerCase();
-    if (room.players.some((player, i) => player && i !== seat && i !== current && sameName(player))) {
-      throw new IllegalAction(`Someone in this game is already called ${name}!`);
-    }
+    checkNameIsFree(room, name, [seat, current]);
     // Replacing the player means that the previous one's key stops working
     if (current !== -1) room.players[current] = null;
     fillSeat(room, seat, {key, name, left: false, closedAt: null});
+  }
+
+  /** Changes a seated player's name in the lobby. */
+  #rename(room, key, {name}) {
+    const seat = seatOf(room, key);
+    if (room.game) throw new IllegalAction('The game has already started!');
+    name = cleanPlayerName(name);
+    checkNameIsFree(room, name, [seat]);
+    room.players[seat].name = name;
+  }
+
+  /** Names a team in the lobby, or goes back to its usual name if the new one is blank. Only the player in the first seat can do this. */
+  #renameTeam(room, key, {team, name}) {
+    const seat = seatOf(room, key);
+    if (room.game) throw new IllegalAction('The game has already started!');
+    if (seat !== 0) throw new IllegalAction('Only the player in seat 1 can name the teams!');
+    if (team !== 0 && team !== 1) throw new IllegalAction('Please choose a team!');
+    const teamNames = room.teamNames ?? [null, null];
+    let chosen = typeof name === 'string' && name.trim() === '' ? null : cleanName(name);
+    // The pop-up starts with the usual name in it, so saving that isn't choosing a name
+    if (chosen === TEAMS[team]) chosen = null;
+    const other = teamNames[1 - team] ?? TEAMS[1 - team];
+    if ((chosen ?? TEAMS[team]).toLowerCase() === other.toLowerCase()) {
+      throw new IllegalAction(`The other team is already called ${other}!`);
+    }
+    room.teamNames = teamNames.with(team, chosen);
   }
 
   /** Puts a bot in a seat that is empty or whose player is away. Only someone in the game can do this. */
@@ -222,7 +251,7 @@ export class GameRoom extends DurableObject {
     if (room.game) throw new IllegalAction('The game has already started!');
     seatOf(room, key);
     if (room.players.includes(null)) throw new IllegalAction('All four seats must be taken first!');
-    room.game = new Game(room.players.map(player => player.name)).save();
+    room.game = new Game(room.players.map(player => player.name), room.teamNames).save();
   }
 
   #disconnected(socket) {
@@ -311,6 +340,7 @@ export class GameRoom extends DurableObject {
         started: game !== null,
         you: seat === -1 ? null : seat,
         seats,
+        teams: TEAMS.map((name, team) => room.teamNames?.[team] ?? name),
         game: game && seat !== -1 ? game.viewFor(seat) : null,
         deal: seat !== -1 ? deal : null,
       });
@@ -346,9 +376,22 @@ function cleanName(name) {
   if (clean === '' || [...clean].length > MAX_NAME_LENGTH || /\p{C}/u.test(clean)) {
     throw new IllegalAction(`Please enter a name of up to ${MAX_NAME_LENGTH} characters!`);
   }
+  return clean;
+}
+
+function cleanPlayerName(name) {
+  const clean = cleanName(name);
   // Otherwise there might be no name left for a bot
   if (BOT_NAMES.some(bot => bot.toLowerCase() === clean.toLowerCase())) throw new IllegalAction('That name is only for bots!');
   return clean;
+}
+
+/** Checks that nobody has this name, apart from in the seats to ignore. */
+function checkNameIsFree(room, name, ignore) {
+  const sameName = player => player.name.toLowerCase() === name.toLowerCase();
+  if (room.players.some((player, seat) => player && !ignore.includes(seat) && sameName(player))) {
+    throw new IllegalAction(`Someone in this game is already called ${name}!`);
+  }
 }
 
 const isSeat = seat => [0, 1, 2, 3].includes(seat);

@@ -4,12 +4,18 @@
 import * as bids from './bid.js';
 import {DECK, SUITS, evalCard, trueSuit} from './deck.js';
 
-// How many tricks a bot needs to expect from its own hand for each bid. These come from simulating
-// thousands of rounds, and leave room for the partner's tricks. They're the points where the bid
-// is made often enough to be worth the risk. Trump bids of 5 and 6 aren't listed, since a hand that
-// good does better with 12, where the partner's card can cover a weakness.
-const BID_TRICKS = {3: 1.5, 4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5};
-const HIGH_LOW_TRICKS = {4: 3, 5: 4.2, 6: 5.2};
+// How many tricks a bot needs to expect from its own hand for each bid, leaving room for the partner's.
+// These are about where bidding starts to score better than passing, from simulating the same deals both
+// ways. A bid of 3 isn't listed, since only the first player can make it, and they do so instead of passing.
+// Trump bids of 5 and 6 aren't either, since bots that made them didn't win any more often.
+const BID_TRICKS = {4: 2.8};
+const HIGH_LOW_TRICKS = {4: 3.5, 5: 4.2, 6: 5.2};
+// Bids of 12 and up need every trick, so they go by the chance of that instead. A single weakness, such
+// as a left jack that an opponent may have protected, matters far more there than the tricks in total.
+const SWEEP_CHANCE = {12: 0.5, 24: 0.7, 48: 0.7};
+const SWEEP_DEALS = 200;
+// Hands that expect fewer tricks than this have next to no chance, so working it out would waste time
+const SWEEP_TRICKS = 3;
 // How many tricks a bot needs to expect before it goes along. Against 4, 5 and 6 the simulations did
 // better by always going along, since two opponents nearly always take a trick between them
 // Against 12 and up this goes along a little more often than pays off, or people could win by bluffing
@@ -40,6 +46,53 @@ function expectedTricks(hand, {trump, modifier}) {
   }));
 }
 
+/** Random numbers from 0 to 1 that are the same every time, so that a bot always bids the same on a hand. */
+function repeatableRandom() {
+  let state = 1;
+  return () => {
+    state = Math.imul(state, 48271) >>> 0;
+    state = (state ^ (state >>> 15)) >>> 0 || 1;
+    return state / 2 ** 32;
+  };
+}
+
+/** Whether an opponent can take a trick from a bidder who plays alone, and leads their best cards first. */
+function canBeStopped(hand, opponents, trump) {
+  const contract = {trump, modifier: null};
+  return SUITS.some(suit => {
+    const strengths = cards => cards.filter(card => trueSuit(card, trump) === suit).map(card => strength(card, contract));
+    const mine = strengths(hand).sort((a, b) => b - a);
+    return opponents.some(opponent => {
+      const theirs = strengths(opponent);
+      // Trump that is left over once the bidder runs out can take a card of another suit
+      if (suit === trump && theirs.length > mine.length && mine.length < hand.length) return true;
+      // They follow with their lowest cards, so their best one is protected by each of the others
+      const rounds = Math.min(mine.length, theirs.length);
+      return rounds > 0 && Math.max(...theirs) > mine[rounds - 1];
+    });
+  });
+}
+
+/** The chance that a hand takes every trick without the partner, from dealing out the unseen cards many times. */
+export function sweepChance(hand, trump, exchanging) {
+  const random = repeatableRandom();
+  const unseen = DECK.filter(card => !hand.includes(card));
+  const given = exchanging ? chooseExchange({moves: hand, player: 0, highest_bidder: 0, trump}) : null;
+  let swept = 0;
+  for (let i = 0; i < SWEEP_DEALS; i++) {
+    for (let j = unseen.length - 1; j > 0; j--) {
+      const k = Math.floor(random() * (j + 1));
+      [unseen[j], unseen[k]] = [unseen[k], unseen[j]];
+    }
+    const partner = unseen.slice(12);
+    const final = exchanging
+      ? [...hand.filter(card => card !== given), chooseExchange({moves: partner, player: 2, highest_bidder: 0, trump})]
+      : hand;
+    if (!canBeStopped(final, [unseen.slice(0, 6), unseen.slice(6, 12)], trump)) swept++;
+  }
+  return swept / SWEEP_DEALS;
+}
+
 function bestTrump(hand) {
   return highest(SUITS, trump => expectedTricks(hand, {trump, modifier: null}));
 }
@@ -47,15 +100,17 @@ function bestTrump(hand) {
 /** Makes the highest bid that the hand is worth, or passes if that isn't enough to beat the bids so far. */
 function chooseBid({hand, moves}) {
   const trump = bestTrump(hand);
-  const good = moves.filter(bid => {
+  // Moves are listed from low to high
+  const good = moves.findLast(bid => {
     if (bid === 'pass') return false;
     const modifier = bids.modifier(bid);
+    if (bid in SWEEP_CHANCE) return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS && sweepChance(hand, trump, bid === '12') >= SWEEP_CHANCE[bid];
     return modifier === null
       ? expectedTricks(hand, {trump, modifier}) >= BID_TRICKS[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= HIGH_LOW_TRICKS[bids.value(bid)];
   });
-  // Moves are listed from low to high. The first player can't pass, so a poor hand bids as little as possible
-  return good.at(-1) ?? (moves.includes('pass') ? 'pass' : moves[0]);
+  // The first player can't pass, so a poor hand bids as little as possible
+  return good ?? (moves.includes('pass') ? 'pass' : moves[0]);
 }
 
 function chooseGoingAlong({hand, trump, winning_bid}) {
@@ -65,7 +120,9 @@ function chooseGoingAlong({hand, trump, winning_bid}) {
 /** On a bid of 12, the bidder gives away their worst card, and their partner gives their most useful one. */
 function chooseExchange({moves, player, highest_bidder, trump}) {
   const value = card => strength(card, {trump, modifier: null});
-  if (player === highest_bidder) return lowest(moves, value);
+  // Between equally weak cards, keep one that can follow the ace of its suit
+  const followsAce = card => trueSuit(card, trump) !== trump && moves.includes('a' + card[1]);
+  if (player === highest_bidder) return lowest(moves, card => value(card) + (followsAce(card) ? 0.5 : 0));
   // The trump jacks come first, then an ace of another suit, and then the best trump
   return highest(moves, card => {
     if (value(card) >= 13) return 100 + value(card);

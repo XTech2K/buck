@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 
-import {chooseMove} from '../src/bot.js';
+import {chooseMove, sweepChance} from '../src/bot.js';
 import {GAME_OVER, Game, ROUND_OVER} from '../src/game.js';
 
 const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
@@ -31,6 +31,35 @@ describe('bidding', () => {
     assert.equal(bid('jh ah kh as ac tc', ALL), '12');
   });
 
+  test('a likely loser does not bid 12 or 24', () => {
+    const TRUMP_ONLY = ['3', '4', '5', '6', '12', '24'];
+    // An opponent often has the right jack, which always takes a trick
+    assert.equal(bid('jd ah kh qh as ac', TRUMP_ONLY), '4');
+    assert.equal(bid('jd ah kh qh th 9h', TRUMP_ONLY), '4');
+    // The left jack is often protected, and the partner can only replace one of the weak cards
+    assert.equal(bid('jh ah 9h as tc td', TRUMP_ONLY), '3');
+  });
+
+  test('a hand that is only worth passing bids 3 when it goes first', () => {
+    const hand = 'jh ah 9h kc tc td';
+    assert.equal(bid(hand, ALL), '3');
+    assert.equal(bid(hand, ['pass', ...ALL.slice(1)]), 'pass');
+  });
+
+  test('a hand that needs its partner bids 12, and one that does not bids 24', () => {
+    assert.equal(bid('jh ah kh 9h as tc', ALL), '12');
+    assert.equal(bid('jh jd ah kh as ks', ALL), '24');
+  });
+
+  test('the chance of taking every trick', () => {
+    const chance = (hand, exchanging) => sweepChance(hand.split(' '), 'h', exchanging);
+    assert.equal(chance('jh jd ah kh qh th', false), 1);
+    assert.equal(chance('jd ah kh qh th 9h', false) < 0.5, true);
+    // The partner may have the left jack to give
+    assert.ok(chance('jh ah kh 9h as tc', true) > chance('jh ah kh 9h as tc', false));
+    assert.equal(chance('jh ah kh qh as ks', true), chance('jh ah kh qh as ks', true));
+  });
+
   test('hands of all aces or all nines go high or low', () => {
     assert.equal(bid('ad kd ah kh ac as', ALL.slice(0, -2)), '6h');
     assert.equal(bid('9d td 9h th 9c 9s', ALL), '6l');
@@ -50,6 +79,16 @@ test('going along depends on the bid', () => {
 
 describe('exchanging on a 12', () => {
   const give = (hand, bidder) => choose({phase: 'exchange', winning_bid: '12', hand: hand.split(' '), highest_bidder: bidder});
+
+  test('the bidder gives a lone king before one that can follow their ace', () => {
+    for (const hand of ['as ks ah jh kc jd', 'jd kc jh ah ks as']) {
+      assert.equal(give(hand, 1), 'kc');
+      assert.ok(sweepChance(hand.split(' '), 'h', true) > 0.9);
+    }
+    // A weaker card still goes first
+    assert.equal(give('as ks ah jh qc jd', 1), 'qc');
+    assert.equal(give('as qs ah jh kc jd', 1), 'qs');
+  });
 
   test('the partner gives a trump jack, then another ace, then the best trump', () => {
     assert.equal(give('jd jh ah as 9c tc', 3), 'jh');
