@@ -155,7 +155,8 @@ function noticeNode(game) {
   const modifier = game.winning_bid.slice(-1);
   const bidder = game.highest_bidder;
   const who = bidder === game.player ? 'You play' : game.names[bidder] + ' plays';
-  let title = bidName(game.winning_bid);
+  // The full name of a 48 is too wide for a title here
+  let title = count === 48 ? '48' : bidName(game.winning_bid);
   let details;
   if (game.phase === 'exchange') {
     const partner = game.names[(game.player + 2) % 4];
@@ -168,7 +169,7 @@ function noticeNode(game) {
   } else if (count === 12) {
     details = who + ' alone, ' + (game.phase === 'playing' ? 'and the cards are passed. Time to play!' : 'after passing cards');
   } else if (count > 12) {
-    details = who + ' alone, without passing cards';
+    details = (count === 48 ? 'Hasenpfeffer! ' : '') + who + ' alone, without passing cards';
   } else if (modifier === 'h') {
     details = 'No trump. Aces are best';
   } else if (modifier === 'l') {
@@ -181,26 +182,40 @@ function noticeNode(game) {
   return node;
 }
 
+/** A player's bid. Once play starts it's hidden, but keeps its space, so that the table doesn't move. */
+function bidNode(game, seat) {
+  const bid = game.bids[seat];
+  const kind = !bid ? ' none' : bid === 'pass' ? ' pass' : seat === game.highest_bidder ? ' highest' : '';
+  // The full name of a 48 doesn't fit here
+  const text = !bid ? 'No bid yet' : bid === '48' ? bid : bidName(bid);
+  return el('span', 'bid-made' + kind + (game.leader === null ? '' : ' past'), text);
+}
+
 function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
   const started = game.trick && game.trick.some(Boolean);
   const cardPlayed = started || game.last_trick !== null;
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
-    node.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
-    if (game.leader === null) {
-      node.append(el('span', '', game.bids[seat] ? 'Bid: ' + bidName(game.bids[seat]) : 'No bid yet'));
-    } else {
-      // Once play starts, who leads the trick takes the place of the bids. Everyone keeps the space, so that the table doesn't move
-      node.append(el('span', game.phase === 'playing' && seat === game.leader ? '' : 'past', 'Lead'));
+    const title = el('div', 'name');
+    title.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
+    if (seat === game.dealer) {
+      const chip = el('span', 'dealer', 'D');
+      chip.title = 'Dealer';
+      chip.setAttribute('role', 'img');
+      chip.setAttribute('aria-label', 'Dealer');
+      title.append(chip);
     }
-    if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
+    node.append(title);
+    if (game.leader === null) node.append(bidNode(game, seat));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
     if (game.going_along[seat]) {
       // Only matters until play starts. It keeps its space, so that the table doesn't move
       const answer = el('span', cardPlayed ? 'past' : '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded');
       node.append(answer);
     }
+    // Hidden once play starts, so it goes last to not leave a gap
+    if (game.leader !== null) node.append(bidNode(game, seat));
     if (seats[seat].away) {
       node.append(el('span', 'away', 'Away'));
       if (seat !== game.player && game.phase !== 'game_over') {
@@ -265,7 +280,7 @@ function bidLadder(moves, send) {
   }));
   const nodes = moves.includes('pass') ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : [];
   nodes[0]?.classList.add('pass');
-  nodes.push(ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.'));
+  nodes.push(ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.'));
   return nodes;
 }
 

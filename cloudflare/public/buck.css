@@ -91,10 +91,17 @@ input {
 .at-0 { grid-area: bottom; } .at-1 { grid-area: left; } .at-2 { grid-area: top; } .at-3 { grid-area: right; }
 .player { text-align: center; padding: .4rem .3rem; border-radius: .5rem; border: 2px solid transparent; }
 .player.turn { border-color: var(--lamp); }
-.player strong, .player span { display: block; }
+.player > span { display: block; }
+.player .name { display: flex; justify-content: center; align-items: center; gap: .35rem; }
+.player .dealer { flex: none; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--paper); color: var(--ink); font-size: .85rem; font-weight: 700; line-height: 1.35rem; }
 .player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player strong { font-size: 1.1rem; }
-.player span { color: var(--mist); }
+.player > span { color: var(--mist); }
+/* Every kind of bid is as tall as the others, so that the table doesn't move */
+.player .bid-made { color: var(--paper); font-size: 1.4rem; font-weight: 700; line-height: 1.8rem; white-space: nowrap; }
+.player .bid-made.highest { color: var(--lamp); }
+.player .bid-made.pass { color: var(--mist); font-weight: 400; }
+.player .bid-made.none { color: var(--mist); font-size: 1rem; font-weight: 400; }
 .player .past { visibility: hidden; }
 .player .away { color: var(--lamp); }
 .player button { margin-top: .25rem; padding: .2rem .6rem; font-size: .875rem; }
@@ -145,7 +152,7 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 
 .status { min-height: 1.5rem; margin: .9rem 0 .6rem; overflow-wrap: anywhere; font-size: 1.3rem; line-height: 1.3; font-weight: 600; }
 .status.yours { color: var(--lamp); }
-.actions { justify-content: center; margin-top: .9rem; }
+.actions { justify-content: center; margin-bottom: 1rem; }
 .actions:empty { display: none; }
 .actions .pass { min-width: 10rem; border: 2px solid var(--lamp); font-size: 1.15rem; }
 .actions .deal { min-width: 15rem; font-variant-numeric: tabular-nums; }
@@ -198,7 +205,10 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .table { grid-template-columns: minmax(0, 1fr) 7.6rem minmax(0, 1fr); gap: .25rem; padding: .4rem; }
   .player { padding: .25rem .15rem; line-height: 1.3; }
   .player strong { font-size: 1rem; }
-  .player span { font-size: .9rem; }
+  .player > span { font-size: .9rem; }
+  .player .bid-made { font-size: 1.25rem; line-height: 1.6rem; }
+  .player .bid-made.none { font-size: .9rem; }
+  .player .dealer { width: 1.2rem; height: 1.2rem; font-size: .75rem; line-height: 1.2rem; }
   .tricks { gap: .5rem; }
   .contract strong, .tricks strong { font-size: 1.4rem; }
   .trick { min-height: 10.5rem; --card: 2.4rem; }
