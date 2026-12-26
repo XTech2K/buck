@@ -81,6 +81,15 @@
     </form>
   </dialog>
 
+  <!-- app.js fills in the list -->
+  <dialog id="bots" class="popup" aria-labelledby="bots-title">
+    <header>
+      <h2 id="bots-title">Choose a bot</h2>
+      <button type="button" class="quiet close">Close</button>
+    </header>
+    <div class="popup-body" id="bot-list"></div>
+  </dialog>
+
   <!-- These describe what src/game.js and src/bid.js do, so change them together -->
   <dialog id="rules" class="popup" aria-labelledby="rules-title">
     <header>
@@ -172,7 +181,7 @@
   </dialog>
 
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
-  <footer class="version">Version 1.7</footer>
+  <footer class="version">Version 1.8</footer>
 </main>
 </body>
 </html>

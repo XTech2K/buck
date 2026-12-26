@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 
-import {chooseMove, sweepChance} from '../src/bot.js';
+import {BOT_NAMES, chooseMove, sweepChance} from '../src/bot.js';
 import {GAME_OVER, Game, ROUND_OVER} from '../src/game.js';
 
 const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
@@ -14,7 +14,8 @@ function view(changes) {
   };
 }
 
-const choose = (changes, played = []) => chooseMove(view(changes), played);
+const choose = (changes, played = [], name = 'Ole (bot)') => chooseMove(name, view(changes), played);
+const ole = (seen, played) => chooseMove('Ole (bot)', seen, played);
 
 describe('bidding', () => {
   const bid = (hand, moves) => choose({phase: 'bidding', hand: hand.split(' '), moves});
@@ -68,6 +69,14 @@ describe('bidding', () => {
   test('trump is the longest strong suit', () => {
     assert.equal(choose({phase: 'trump', hand: ['jc', 'kc', '9c', '9d', 'th', 'qs'], moves: ['d', 'h', 'c', 's']}), 'c');
   });
+});
+
+test('Lena bids more than the others', () => {
+  const bids = hand => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: ['pass', '4l', '4h', '4', '5', '6', '12', '24']}, [], name));
+  assert.deepEqual(BOT_NAMES, ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)']);
+  assert.deepEqual(bids('jh ah qh kc tc td'), ['pass', '4', 'pass', 'pass']);
+  // She doesn't mind that an opponent may have the right jack
+  assert.deepEqual(bids('jd ah kh qh as ac'), ['4', '24', '4', '4']);
 });
 
 test('going along depends on the bid', () => {
@@ -146,16 +155,17 @@ function play(strategies) {
 }
 
 test('always bidding 24 is not a winning strategy', () => {
-  const bluff = (seen, played) => (seen.phase === 'bidding' && seen.moves.includes('24') ? '24' : chooseMove(seen, played));
+  const bluff = (seen, played) => (seen.phase === 'bidding' && seen.moves.includes('24') ? '24' : ole(seen, played));
   let won = 0;
-  for (let i = 0; i < 20; i++) won += play([chooseMove, bluff]) === 0;
+  for (let i = 0; i < 20; i++) won += play([ole, bluff]) === 0;
   assert.ok(won >= 15, `Won only ${won} of 20`);
 });
 
 test('bots only make legal moves, and beat random play', () => {
   const random = ({moves}) => moves[Math.floor(Math.random() * moves.length)];
   let won = 0;
-  for (let i = 0; i < 30; i++) won += play([chooseMove, random]) === 0;
-  for (let i = 0; i < 100; i++) play([chooseMove, chooseMove]);
+  for (let i = 0; i < 30; i++) won += play([ole, random]) === 0;
+  const lena = (seen, played) => chooseMove('Lena (bot)', seen, played);
+  for (let i = 0; i < 100; i++) play([ole, lena]);
   assert.ok(won >= 27, `Won only ${won} of 30`);
 });

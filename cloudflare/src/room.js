@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 
-import {chooseMove} from './bot.js';
+import {BOT_NAMES, chooseMove} from './bot.js';
 import {IllegalAction} from './errors.js';
 import {GAME_OVER, Game, ROUND_OVER} from './game.js';
 import {playerKey} from './player.js';
@@ -9,7 +9,6 @@ const MAX_NAME_LENGTH = 20;
 const MAX_MESSAGE_LENGTH = 1000;
 const SECOND = 1000;
 const TEAMS = ['Team A', 'Team B'];
-const BOT_NAMES = ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)'];
 const DAY = 24 * 60 * 60 * SECOND;
 
 /**
@@ -20,8 +19,8 @@ const DAY = 24 * 60 * 60 * SECOND;
  * After every change, each one is sent {type: 'state', ...} with only what that player may know.
  * They can also be sent {type: 'error', message}, or {type: 'expired'} when the game is deleted.
  *
- * A bot's seat has {bot: true} and no key. Bots move from the alarm, so that people can follow the play
- * and so that a restart doesn't lose their turn.
+ * A bot's seat has {bot: true} and no key, and its name decides how it plays. Bots move from the alarm,
+ * so that people can follow the play and so that a restart doesn't lose their turn.
  *
  * Names can change until the game starts. room.teamNames has the names that the first seat's player has
  * given the teams, with null for a team that has none. It's missing until one is named.
@@ -226,14 +225,14 @@ export class GameRoom extends DurableObject {
     room.teamNames = teamNames.with(team, chosen);
   }
 
-  /** Puts a bot in a seat that is empty or whose player is away. Only someone in the game can do this. */
-  #addBot(room, key, {seat}) {
+  /** Puts the bot with this name in a seat that is empty or whose player is away. Only someone in the game can do this. */
+  #addBot(room, key, {seat, name}) {
     seatOf(room, key);
     if (!isSeat(seat)) throw new IllegalAction('Please choose a seat!');
     const holder = room.players[seat];
     if (holder && (holder.bot || holder.key === key || !this.#isAway(holder))) throw new IllegalAction('That seat is taken!');
-    const taken = room.players.map(player => player?.name.toLowerCase());
-    const name = BOT_NAMES.find(name => !taken.includes(name.toLowerCase()));
+    if (!BOT_NAMES.includes(name)) throw new IllegalAction('Please choose a bot!');
+    checkNameIsFree(room, name, [seat]);
     fillSeat(room, seat, {bot: true, name});
   }
 
@@ -353,6 +352,7 @@ export class GameRoom extends DurableObject {
         started: game !== null,
         you: seat === -1 ? null : seat,
         seats,
+        bots: BOT_NAMES,
         teams: TEAMS.map((name, team) => room.teamNames?.[team] ?? name),
         game: game && seat !== -1 ? game.viewFor(seat) : null,
         deal: seat !== -1 ? deal : null,
@@ -394,7 +394,7 @@ function cleanName(name) {
 
 function cleanPlayerName(name) {
   const clean = cleanName(name);
-  // Otherwise there might be no name left for a bot
+  // Otherwise that bot couldn't be added
   if (BOT_NAMES.some(bot => bot.toLowerCase() === clean.toLowerCase())) throw new IllegalAction('That name is only for bots!');
   return clean;
 }
@@ -442,7 +442,7 @@ function playBot(room) {
   changeGame(room, game => {
     const seat = botToMove(room, game);
     if (seat === undefined) return;
-    game.applyAction(seat, game.phase, chooseMove(game.viewFor(seat), game.playedCards()));
+    game.applyAction(seat, game.phase, chooseMove(room.players[seat].name, game.viewFor(seat), game.playedCards()));
   });
 }
 

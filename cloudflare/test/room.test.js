@@ -8,6 +8,7 @@ import {createTestHarness} from 'wrangler';
 
 const CONFIG = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url));
 const NAMES = ['Ann', 'Bob', 'Cy', 'Di'];
+const BOTS = [null, 'Ole (bot)', 'Lena (bot)', 'Sven (bot)']; // One to add to each seat
 
 /** Runs tests against a server of their own. The settings replace the times in room.js. */
 function withServer(name, vars, define) {
@@ -201,7 +202,7 @@ withServer('lobby', {}, context => {
     assert.equal(await di.send({type: 'rename', name: 'Di'}), "You don't have a seat in this game!");
     assert.equal(names(bob.state)[1], 'BOBBY LEE');
 
-    assert.equal(await ann.send({type: 'addBot', seat: 3}), null);
+    assert.equal(await ann.send({type: 'addBot', seat: 3, name: 'Sven (bot)'}), null);
     assert.equal(await ann.send({type: 'start'}), null);
     assert.equal(ann.state.game.names[1], 'BOBBY LEE');
     assert.equal(await ann.send({type: 'rename', name: 'Anna'}), 'The game has already started!');
@@ -230,7 +231,7 @@ withServer('lobby', {}, context => {
     assert.equal(await ann.send({type: 'renameTeam', team: 1, name: 'Team B'}), null);
     assert.deepEqual(ann.state.teams, ['Walleyes', 'Team B']);
 
-    assert.equal(await ann.send({type: 'addBot', seat: 3}), null);
+    assert.equal(await ann.send({type: 'addBot', seat: 3, name: 'Sven (bot)'}), null);
     assert.equal(await ann.send({type: 'start'}), null);
     assert.deepEqual(ann.state.game.team_names, ['Walleyes', null]);
     assert.equal(await ann.send({type: 'renameTeam', team: 0, name: 'Bobcats'}), 'The game has already started!');
@@ -363,7 +364,7 @@ withServer('after the game', {CLOSED_MS: 250}, context => {
     assert.equal(ann.state.game.winning_team, 1);
     await di.send({type: 'leave'});
     await ann.until(() => away(ann.state)[3]);
-    await ann.send({type: 'addBot', seat: 3});
+    await ann.send({type: 'addBot', seat: 3, name: 'Sven (bot)'});
     const [first, second] = await Promise.all([next(ann, code), next(bob, code)]);
     assert.deepEqual([first.status, second.status], [200, 200]);
     assert.notEqual(first.body.code, code);
@@ -380,7 +381,7 @@ withServer('after the game', {CLOSED_MS: 250}, context => {
     // Anyone can take any seat, and start once they're full
     assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 0}), null);
     assert.equal(await ann.send({type: 'sit', name: 'Ann', seat: 1}), null);
-    for (const seat of [2, 3]) assert.equal(await ann.send({type: 'addBot', seat}), null);
+    for (const seat of [2, 3]) assert.equal(await ann.send({type: 'addBot', seat, name: BOTS[seat]}), null);
     assert.equal(await ann.send({type: 'start'}), null);
     assert.deepEqual([ann.state.you, ann.state.game.scores], [1, [0, 0]]);
   });
@@ -452,7 +453,7 @@ withServer('dropping out', {CLOSED_MS: 250, SILENT_MS: 600}, context => {
     await ann.until(() => away(ann.state)[1]);
     assert.equal(await tab.send({type: 'move', action: 'bidding', value: '3'}), null);
     await ann.until(() => !away(ann.state)[1]);
-    assert.ok(await ann.send({type: 'addBot', seat: 1}));
+    assert.ok(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}));
   });
 
   test('leaving opens the seat at once, until the player returns', async () => {
@@ -559,7 +560,7 @@ withServer('countdown to the next deal', {READY_MS: 600}, context => {
     const [ann, bob, cy] = await finishedRound();
     await bob.send({type: 'leave'});
     await ann.until(() => away(ann.state)[1]);
-    assert.equal(await ann.send({type: 'addBot', seat: 1}), null);
+    assert.equal(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), null);
     assert.deepEqual([ann.state.game.phase, ann.state.deal.ready], ['round_over', [false, true, false, false]]);
     await everyone([ann, cy], state => state.game.phase === 'bidding' && state.game.dealer === 1);
   });
@@ -570,17 +571,21 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
 
   test('adding and removing bots in the lobby', async () => {
     const {browsers: [ann, bob]} = await lobby(context, 1);
-    assert.ok(await bob.send({type: 'addBot', seat: 1}), 'only players can add bots');
-    for (const seat of [0, 4, '1', undefined]) assert.ok(await ann.send({type: 'addBot', seat}), String(seat));
-    for (const seat of [1, 2, 3]) assert.equal(await ann.send({type: 'addBot', seat}), null);
-    assert.ok(await ann.send({type: 'addBot', seat: 1}));
+    assert.ok(await bob.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), 'only players can add bots');
+    for (const seat of [0, 4, '1', undefined]) assert.ok(await ann.send({type: 'addBot', seat, name: BOTS[seat] ?? 'Ole (bot)'}), String(seat));
+    for (const seat of [1, 2, 3]) assert.equal(await ann.send({type: 'addBot', seat, name: BOTS[seat]}), null);
+    assert.ok(await ann.send({type: 'addBot', seat: 1, name: 'Inga (bot)'}));
     assert.deepEqual([bots(ann.state), away(ann.state)], [[false, true, true, true], [false, false, false, false]]);
-    assert.equal(new Set(names(ann.state)).size, 4);
+    assert.deepEqual(names(ann.state), ['Ann', ...BOTS.slice(1)]);
 
     for (const seat of [0, 4, '__proto__', undefined]) assert.ok(await ann.send({type: 'removeBot', seat}), String(seat));
     assert.ok(await bob.send({type: 'removeBot', seat: 1}));
     assert.equal(await ann.send({type: 'removeBot', seat: 1}), null);
     assert.equal(names(ann.state)[1], null);
+    for (const name of ['Bob', 'Lena (bot)', '__proto__', null, undefined]) assert.ok(await ann.send({type: 'addBot', seat: 1, name}), String(name));
+    assert.equal(await ann.send({type: 'addBot', seat: 1, name: 'Inga (bot)'}), null);
+    assert.equal(names(ann.state)[1], 'Inga (bot)');
+    assert.equal(await ann.send({type: 'removeBot', seat: 1}), null);
     // People can sit in a bot's place
     assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 2}), null);
     assert.deepEqual(bots(bob.state), [false, null, false, true]);
@@ -591,7 +596,7 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
 
   test('a whole round with three bots', async () => {
     const {browsers: [ann]} = await lobby(context, 1);
-    for (const seat of [1, 2, 3]) await ann.send({type: 'addBot', seat});
+    for (const seat of [1, 2, 3]) await ann.send({type: 'addBot', seat, name: BOTS[seat]});
     assert.equal(await ann.send({type: 'start'}), null);
     // Bots are already moving, so their updates can arrive before the error does
     await ann.send({type: 'removeBot', seat: 1});
@@ -612,13 +617,13 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
   test('a bot fills in for someone who left, until a person takes over', async () => {
     const {code, browsers} = await startedGame(context);
     const [ann, bob, cy] = browsers;
-    assert.ok(await ann.send({type: 'addBot', seat: 1}), 'Bob is still here');
+    assert.ok(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), 'Bob is still here');
     await bob.send({type: 'leave'});
     await ann.until(() => away(ann.state)[1]);
     // Nothing happens until someone asks for a bot
     await sleep(100);
     assert.deepEqual([bots(ann.state)[1], ann.state.game.bids[1]], [false, null]);
-    assert.equal(await ann.send({type: 'addBot', seat: 1}), null);
+    assert.equal(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), null);
     await everyone([ann, cy], state => state.game.bids[1] !== null && state.seats[1].bot);
     await bob.until(() => bob.state.you === null && bob.state.game === null);
 

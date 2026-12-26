@@ -4,15 +4,23 @@
 import * as bids from './bid.js';
 import {DECK, SUITS, evalCard, trueSuit} from './deck.js';
 
-// How many tricks a bot needs to expect from its own hand for each bid, leaving room for the partner's.
+// How many tricks most bots need to expect from their own hand for each bid, leaving room for the partner's.
 // These are about where bidding starts to score better than passing, from simulating the same deals both
 // ways. A bid of 3 isn't listed, since only the first player can make it, and they do so instead of passing.
 // Trump bids of 5 and 6 aren't either, since bots that made them didn't win any more often.
-const BID_TRICKS = {4: 2.8};
-const HIGH_LOW_TRICKS = {4: 3.5, 5: 4.2, 6: 5.2};
 // Bids of 12 and up need every trick, so they go by the chance of that instead. A single weakness, such
 // as a left jack that an opponent may have protected, matters far more there than the tricks in total.
-const SWEEP_CHANCE = {12: 0.5, 24: 0.7, 48: 0.7};
+const NORMAL_BIDS = {
+  tricks: {4: 2.8},
+  highLowTricks: {4: 3.5, 5: 4.2, 6: 5.2},
+  sweepChance: {12: 0.5, 24: 0.7, 48: 0.7},
+};
+// Bids more often than pays off. It goes by the tricks in total even for 12 and up, so it overlooks weaknesses.
+const AGGRESSIVE_BIDS = {
+  tricks: {4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5},
+  highLowTricks: {4: 3, 5: 4.2, 6: 5.2},
+  sweepChance: {},
+};
 const SWEEP_DEALS = 200;
 // Hands that expect fewer tricks than this have next to no chance, so working it out would waste time
 const SWEEP_TRICKS = 3;
@@ -97,17 +105,19 @@ function bestTrump(hand) {
   return highest(SUITS, trump => expectedTricks(hand, {trump, modifier: null}));
 }
 
-/** Makes the highest bid that the hand is worth, or passes if that isn't enough to beat the bids so far. */
-function chooseBid({hand, moves}) {
+/** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
+function chooseBid({hand, moves}, thresholds) {
   const trump = bestTrump(hand);
   // Moves are listed from low to high
   const good = moves.findLast(bid => {
     if (bid === 'pass') return false;
     const modifier = bids.modifier(bid);
-    if (bid in SWEEP_CHANCE) return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS && sweepChance(hand, trump, bid === '12') >= SWEEP_CHANCE[bid];
+    if (bid in thresholds.sweepChance) {
+      return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS && sweepChance(hand, trump, bid === '12') >= thresholds.sweepChance[bid];
+    }
     return modifier === null
-      ? expectedTricks(hand, {trump, modifier}) >= BID_TRICKS[bid]
-      : expectedTricks(hand, {trump: null, modifier}) >= HIGH_LOW_TRICKS[bids.value(bid)];
+      ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
+      : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   });
   // The first player can't pass, so a poor hand bids as little as possible
   return good ?? (moves.includes('pass') ? 'pass' : moves[0]);
@@ -172,13 +182,26 @@ function chooseCard(view, played) {
   return lowest(winners.filter(isBest), inTrick) ?? highest(winners, inTrick);
 }
 
-/** Chooses one of view.moves. view is what Game.viewFor gives this player, and played is Game.playedCards. */
-export function chooseMove(view, played) {
-  switch (view.phase) {
-    case 'bidding': return chooseBid(view);
-    case 'trump': return bestTrump(view.hand);
-    case 'going_along': return chooseGoingAlong(view);
-    case 'exchange': return chooseExchange(view);
-    case 'playing': return chooseCard(view, played);
-  }
+// How a bot makes each kind of move, by the phase of the game
+const NORMAL = {
+  bidding: view => chooseBid(view, NORMAL_BIDS),
+  trump: view => bestTrump(view.hand),
+  going_along: chooseGoingAlong,
+  exchange: chooseExchange,
+  playing: chooseCard,
+};
+
+/** Every bot by name, in the order they're listed. To make one play differently, replace any of its moves. */
+const BOTS = {
+  'Ole (bot)': NORMAL,
+  'Lena (bot)': {...NORMAL, bidding: view => chooseBid(view, AGGRESSIVE_BIDS)},
+  'Sven (bot)': NORMAL,
+  'Inga (bot)': NORMAL,
+};
+
+export const BOT_NAMES = Object.keys(BOTS);
+
+/** Chooses one of view.moves for a bot. view is what Game.viewFor gives this player, and played is Game.playedCards. */
+export function chooseMove(name, view, played) {
+  return BOTS[name][view.phase](view, played);
 }
