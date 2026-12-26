@@ -117,6 +117,11 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .trick .card { width: var(--card); }
 .trick .p0 { grid-area: b; } .trick .p1 { grid-area: l; } .trick .p2 { grid-area: t; } .trick .p3 { grid-area: r; }
 .trick.done .card:not(.won) { opacity: .5; }
+.notice { grid-area: 1 / 1 / -1 / -1; align-self: center; padding: .6rem .4rem; border: 2px solid var(--lamp); border-radius: .5rem; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+.notice strong, .notice span { display: block; }
+.notice strong { margin-bottom: .3rem; color: var(--lamp); font-size: 1.5rem; line-height: 1.1; }
+.notice.passing { background: var(--lamp); color: var(--ink); }
+.notice.passing strong { color: inherit; }
 
 .card {
   display: flex;
@@ -138,10 +143,11 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .card span:last-child { font-size: 66cqi; }
 .card.red { color: var(--red); }
 
-.status { min-height: 1.5rem; margin: .9rem 0 .6rem; overflow-wrap: anywhere; font-size: 1.1rem; font-weight: 600; }
+.status { min-height: 1.5rem; margin: .9rem 0 .6rem; overflow-wrap: anywhere; font-size: 1.3rem; line-height: 1.3; font-weight: 600; }
+.status.yours { color: var(--lamp); }
 .actions { justify-content: center; margin-top: .9rem; }
 .actions:empty { display: none; }
-.actions .pass { min-width: 10rem; font-size: 1.15rem; }
+.actions .pass { min-width: 10rem; border: 2px solid var(--lamp); font-size: 1.15rem; }
 .bids { display: flex; justify-content: center; align-items: flex-start; gap: .4rem; width: 100%; }
 .bid { flex: 0 1 5rem; min-width: 0; overflow: hidden; border-radius: .4rem; }
 .bid button { display: block; width: 100%; padding: .4rem 0; border-radius: 0; }
@@ -195,6 +201,8 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .tricks { gap: .5rem; }
   .contract strong, .tricks strong { font-size: 1.4rem; }
   .trick { min-height: 10.5rem; --card: 2.4rem; }
+  .notice { padding: .4rem .25rem; font-size: .9rem; }
+  .notice strong { font-size: 1.25rem; }
   .bids { gap: .25rem; }
   .bid .option { font-size: .875rem; }
 }

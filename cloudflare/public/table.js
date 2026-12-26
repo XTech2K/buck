@@ -134,6 +134,42 @@ function tricksNode(game) {
   return node;
 }
 
+/**
+ * A bid that changes how the round is played, for the middle of the table until the first card is led.
+ * Choosing a card to swap on a 12 looks different from playing one, since the two are easy to mix up.
+ */
+function noticeNode(game) {
+  if (!['trump', 'going_along', 'exchange', 'playing'].includes(game.phase)) return null;
+  const count = parseInt(game.winning_bid);
+  const modifier = game.winning_bid.slice(-1);
+  const bidder = game.highest_bidder;
+  const who = bidder === game.player ? 'You play' : game.names[bidder] + ' plays';
+  let title = bidName(game.winning_bid);
+  let details;
+  if (game.phase === 'exchange') {
+    const partner = game.names[(game.player + 2) % 4];
+    const swapping = game.player % 2 === bidder % 2;
+    const choosing = game.waiting_on.includes(game.player);
+    title = choosing ? 'Pass a card' : 'Passing cards';
+    if (choosing) details = `This card goes to ${partner}. You aren't playing it.`;
+    else if (swapping) details = `Waiting for ${partner} to pass you a card`;
+    else details = `${game.names[bidder]} and ${game.names[(bidder + 2) % 4]} each pass one`;
+  } else if (count === 12) {
+    details = who + ' alone, ' + (game.phase === 'playing' ? 'and the cards are passed. Time to play!' : 'after passing cards');
+  } else if (count > 12) {
+    details = who + ' alone, without passing cards';
+  } else if (modifier === 'h') {
+    details = 'No trump. Aces are best';
+  } else if (modifier === 'l') {
+    details = 'No trump. Nines are best';
+  } else {
+    return null;
+  }
+  const node = el('div', 'notice' + (game.phase === 'exchange' ? ' passing' : ''));
+  node.append(el('strong', '', title), el('span', '', details));
+  return node;
+}
+
 function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
   const started = game.trick && game.trick.some(Boolean);
@@ -175,6 +211,8 @@ function drawTable(game, seats, send) {
       trick.append(node);
     });
   }
+  const notice = cardPlayed ? null : noticeNode(game);
+  if (notice) trick.append(notice);
   document.getElementById('table').replaceChildren(contractNode(game), tricksNode(game), ...players, trick);
 }
 
@@ -251,4 +289,6 @@ export function drawGame({game, seats}, send) {
   const line = document.getElementById('status');
   const text = describe(game, seats);
   if (line.textContent !== text) line.textContent = text;
+  const yours = game.waiting_on.includes(game.player) || (game.phase === 'round_over' && game.next_dealer === game.player);
+  line.classList.toggle('yours', yours);
 }
