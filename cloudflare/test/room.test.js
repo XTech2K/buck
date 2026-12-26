@@ -405,7 +405,9 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
     const {browsers: [ann]} = await lobby(context, 1);
     for (const seat of [1, 2, 3]) await ann.send({type: 'addBot', seat});
     assert.equal(await ann.send({type: 'start'}), null);
-    assert.ok(await ann.send({type: 'removeBot', seat: 1}));
+    // Bots are already moving, so their updates can arrive before the error does
+    await ann.send({type: 'removeBot', seat: 1});
+    await ann.until(() => ann.error === 'The game has already started!');
     const over = () => ['round_over', 'game_over'].includes(ann.state.game.phase);
     while (!over()) {
       await ann.until(() => over() || ann.state.game.moves.length > 0);
