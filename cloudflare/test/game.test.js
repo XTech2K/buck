@@ -172,6 +172,9 @@ describe('rounds', () => {
         assert.deepEqual(game.taken, taken);
       }
       assert.deepEqual([game.scores, game.round_points], [expected, expected], `${bid} ${taken}`);
+      const made = expected[0] > 0;
+      const trump = /[hl]/.test(bid) ? null : 'h';
+      assert.deepEqual(game.history, [{bidder: 0, bid, trump, folded, made, points: expected, scores: expected}]);
     }
   });
 
@@ -259,6 +262,27 @@ describe('rounds', () => {
     const over = start(game, only('4'), {along: 'n'});
     assert.deepEqual([over.phase, over.winningTeam()], [GAME_OVER, 0]);
     assert.throws(() => over.startNextRound(), IllegalAction);
+  });
+});
+
+describe('history', () => {
+  test('keeps every round, and everyone can see it', () => {
+    let game = start(makeGame(), only('4'), {along: 'n'});
+    game.startNextRound();
+    assert.equal(game.history.length, 1);
+    game = start(game, only('5'), {along: 'n'});
+    assert.deepEqual(game.history.map(({bidder, points, scores}) => [bidder, points, scores]),
+      [[1, [0, 4], [0, 4]], [2, [5, 0], [5, 4]]]);
+    for (const player of [0, 1, 2, 3]) assert.deepEqual(game.viewFor(player).history, game.history);
+  });
+
+  test('games saved before there was a history still work', () => {
+    const saved = start(makeGame(), only('4')).save();
+    delete saved.history;
+    saved.scores = [10, 20];
+    const {game} = playOut(Game.load(saved));
+    assert.equal(game.history.length, 1);
+    assert.deepEqual(game.history[0].scores, game.scores);
   });
 });
 

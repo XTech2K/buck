@@ -171,17 +171,19 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .hand .card:not([aria-disabled], .dragging):hover { box-shadow: 0 0 0 3px var(--lamp); }
 .hand.idle .card[aria-disabled] { background: var(--paper); }
 
+/* Pop-ups */
+.popup { width: min(40rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; border: 0; border-radius: .75rem; background: var(--paper); color: var(--ink); }
+.popup[open] { display: flex; flex-direction: column; overflow: hidden; }
+.popup::backdrop { background: rgb(0 0 0 / .6); }
+.popup :focus-visible { outline-color: var(--lake); outline-offset: -3px; }
+.popup header { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--deep); color: var(--paper); }
+.popup header :focus-visible { outline-color: var(--lamp); }
+.popup h2 { margin: 0; font-size: 1.25rem; }
+.popup-body { overflow-y: auto; padding: 1rem; font-size: .9375rem; overscroll-behavior: contain; }
+.popup-body > :first-child { margin-top: 0; }
+.popup-body > :last-child { margin-bottom: 0; }
+
 /* The rules */
-#rules { width: min(40rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; border: 0; border-radius: .75rem; background: var(--paper); color: var(--ink); }
-#rules[open] { display: flex; flex-direction: column; overflow: hidden; }
-#rules::backdrop { background: rgb(0 0 0 / .6); }
-#rules :focus-visible { outline-color: var(--lake); outline-offset: -3px; }
-#rules header { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--deep); color: var(--paper); }
-#rules header :focus-visible { outline-color: var(--lamp); }
-#rules h2 { margin: 0; font-size: 1.25rem; }
-.rules { overflow-y: auto; padding: 1rem; font-size: .9375rem; overscroll-behavior: contain; }
-.rules > :first-child { margin-top: 0; }
-.rules > :last-child { margin-bottom: 0; }
 .rules h3 { margin: 1.25rem 0 .4rem; font-size: 1.05rem; color: var(--lake); }
 .rules p, .rules ul { margin: .5rem 0; }
 .rules ul { padding-left: 1.2rem; }
@@ -196,9 +198,27 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .scoring table { margin: .25rem 0 0; }
 .scoring tbody tr:last-child > * { border-bottom: 0; }
 
+/* The score history */
+#history table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+#history th, #history td { padding: .4rem .35rem; border-bottom: 1px solid var(--mist); text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+#history th:first-child { width: 3.25rem; padding-left: 0; text-align: left; }
+#history th:nth-child(2), #history td:nth-child(2) { text-align: left; }
+#history thead th { font-size: .875rem; font-weight: 400; vertical-align: bottom; }
+#history td small { display: block; }
+#history :is(th, td):nth-child(n + 3) { text-align: center; }
+#history td:nth-child(n + 3) { vertical-align: middle; }
+#history .red, #history .missed { color: var(--red); }
+#history strong { font-size: 1.15rem; }
+#history .negative { display: inline-block; min-width: 2em; height: 2em; border: 2px solid; border-radius: 1em; line-height: calc(2em - 4px); }
+#game-end { margin-bottom: 1.25rem; text-align: center; }
+#winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+
 @media (max-width: 36rem) {
-  .bar { margin-bottom: .4rem; }
-  .bar button { padding: .4rem .7rem; }
+  /* Keeps the code and the buttons on one line on most phones */
+  .bar { gap: .4rem .5rem; margin-bottom: .4rem; }
+  .bar .row { gap: .3rem; }
+  .bar .label { display: none; }
+  .bar button { padding: .4rem .5rem; }
   #contract { order: 1; width: 100%; }
   #contract:empty { display: none; }
   .scores th, .scores td { padding: .15rem .4rem; }

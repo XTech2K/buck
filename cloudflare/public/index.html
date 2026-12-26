@@ -49,10 +49,11 @@
 
   <section id="game" hidden>
     <div class="bar">
-      <p>Game <strong class="code"></strong></p>
+      <p><span class="label">Game </span><strong class="code"></strong></p>
       <p id="contract"></p>
       <div class="row">
         <button type="button" class="quiet open-rules">Rules</button>
+        <button id="open-history" type="button" class="quiet">Scores</button>
         <button id="leave" type="button" class="quiet">Leave game</button>
       </div>
     </div>
@@ -68,12 +69,12 @@
   </section>
 
   <!-- These describe what src/game.js and src/bid.js do, so change them together -->
-  <dialog id="rules" aria-labelledby="rules-title">
+  <dialog id="rules" class="popup" aria-labelledby="rules-title">
     <header>
       <h2 id="rules-title">Rules of Buck</h2>
-      <button type="button" class="quiet" id="close-rules">Close</button>
+      <button type="button" class="quiet close">Close</button>
     </header>
-    <div class="rules" tabindex="0" role="region" aria-labelledby="rules-title">
+    <div class="popup-body rules" tabindex="0" role="region" aria-labelledby="rules-title">
       <p>Partners sit across from each other. Everyone gets six cards, from 9 up to ace. <strong>The first team to 52 points wins.</strong> If both get there in the same round, the higher score wins, and a tie keeps the game going.</p>
 
       <h3>Bidding</h3>
@@ -142,8 +143,23 @@
     </div>
   </dialog>
 
+  <dialog id="history" class="popup" aria-labelledby="history-title">
+    <header>
+      <h2 id="history-title">Score history</h2>
+      <button type="button" class="quiet close">Close</button>
+    </header>
+    <div class="popup-body" tabindex="0" role="region" aria-labelledby="history-title">
+      <div id="game-end" hidden>
+        <p id="winners"></p>
+        <button id="next-game" type="button">New game</button>
+        <p class="error" id="next-game-error" role="alert"></p>
+      </div>
+      <div id="history-rounds"></div>
+    </div>
+  </dialog>
+
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
-  <footer class="version">Version 1.2</footer>
+  <footer class="version">Version 1.4</footer>
 </main>
 </body>
 </html>

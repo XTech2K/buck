@@ -14,9 +14,12 @@ let drawn = '';
 let lastSent = null;
 let waiting = false;
 let leaving = false;
+let endShown = false;
 
 function show(section) {
   for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
+  // The history belongs to a game that this player is no longer in
+  if (section !== 'game') byId('history').close();
 }
 
 function showError(text) {
@@ -26,6 +29,23 @@ function showError(text) {
 
 function openGame(newCode) {
   location.assign('/?game=' + encodeURIComponent(newCode));
+}
+
+/** Remembers a player's name for the next game, until this tab is closed. */
+function rememberName(name) {
+  try {
+    sessionStorage.setItem('buck-name', name);
+  } catch {
+    // Storage is turned off, so they'll have to type it again
+  }
+}
+
+function rememberedName() {
+  try {
+    return sessionStorage.getItem('buck-name') ?? '';
+  } catch {
+    return '';
+  }
 }
 
 /** Sends one message at a time, so that a double click doesn't count twice. */
@@ -64,6 +84,11 @@ function draw() {
   if (playing) drawGame(state, send);
   else drawSeating();
   show(playing ? 'game' : 'seating');
+  // Only once, so that it stays closed after someone closes it
+  if (playing && state.game.winning_team !== null && !endShown) {
+    endShown = true;
+    if (!byId('history').open) byId('history').showModal();
+  }
   document.title = (state.game?.moves.length ? 'Your turn: ' : '') + 'Buck game ' + code;
   // Drawing replaces the buttons, so put keyboard users back where they were
   if (focused) document.querySelector(`section:not([hidden]) [data-value="${focused}"]:not(:disabled)`)?.focus();
@@ -170,13 +195,38 @@ byId('leave').addEventListener('click', () => {
   leaving = waiting;
 });
 
+byId('next-game').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  // The usual place for errors is behind the pop-up
+  const error = byId('next-game-error');
+  button.disabled = true;
+  error.textContent = '';
+  try {
+    const response = await fetch(`/api/games/${encodeURIComponent(code)}/next`, {method: 'POST'});
+    const result = await response.json();
+    if (response.ok) {
+      rememberName(state.seats[state.you].name);
+      return openGame(result.code);
+    }
+    error.textContent = result.error;
+  } catch {
+    error.textContent = "That didn't reach the server. Please try again.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const rules = byId('rules');
 for (const button of document.querySelectorAll('.open-rules')) button.addEventListener('click', () => rules.showModal());
-byId('close-rules').addEventListener('click', () => rules.close());
-// The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
-rules.addEventListener('click', event => { if (event.target === rules) rules.close(); });
+byId('open-history').addEventListener('click', () => byId('history').showModal());
+for (const popup of document.querySelectorAll('.popup')) {
+  popup.querySelector('.close').addEventListener('click', () => popup.close());
+  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
+  popup.addEventListener('click', event => { if (event.target === popup) popup.close(); });
+}
 
 if (code) {
+  byId('sit').elements.name.value = rememberedName();
   for (const element of document.querySelectorAll('.code')) element.textContent = code;
   sendMessage = connect(code, {
     onMessage: receive,
