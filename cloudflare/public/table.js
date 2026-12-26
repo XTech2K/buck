@@ -72,7 +72,7 @@ function describe(game, deal) {
   const team = bidder % 2;
   const result = game.folded
     ? teamNames(game, 1 - team) + ' folded, so ' + teamNames(game, team) + ' get their bid of ' + contract()
-    : teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
+    : (game.made_bid ? '' : 'Uffdah! ') + teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
   if (game.winning_team !== null) return result + '. ' + teamNames(game, game.winning_team) + ' win the game!';
   const dealer = game.next_dealer;
   const task = dealTask(game, deal);

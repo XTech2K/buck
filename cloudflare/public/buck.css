@@ -208,4 +208,6 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .bid .option { font-size: .875rem; }
 }
 
+.version { margin: 1.5rem 0 0; max-width: none; color: var(--mist); font-size: .75rem; text-align: center; }
+
 [hidden] { display: none !important; }
