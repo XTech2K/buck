@@ -110,7 +110,12 @@ export class GameRoom extends DurableObject {
     const room = this.#load();
     if (!room) return expire(socket);
     try {
-      this.#handle(room, socket.deserializeAttachment().key, parseMessage(text));
+      const {key} = socket.deserializeAttachment();
+      const message = parseMessage(text);
+      this.#handle(room, key, message);
+      // Someone who left in one tab but carries on in another hasn't left
+      const player = room.players.find(player => player?.key === key);
+      if (player && message.type !== 'leave') player.left = false;
     } catch (error) {
       if (!(error instanceof IllegalAction)) throw error;
       return send(socket, {type: 'error', message: error.message});
@@ -258,7 +263,11 @@ export class GameRoom extends DurableObject {
     const room = this.#load();
     const key = socket.deserializeAttachment()?.key;
     const player = room?.players.find(player => player?.key === key);
-    if (!player || this.#sockets(key).some(other => other !== socket)) return;
+    if (!player) return;
+    // Another tab keeps the seat. One that has been quiet may be a lost connection that nobody has noticed, so
+    // it only counts if it leaves them at least as long to come back as closing this one does
+    const others = this.#sockets(key).filter(other => other !== socket);
+    if (others.some(other => this.#heardAt(other) + this.silentMs >= Date.now() + this.closedMs)) return;
     player.closedAt = Date.now();
     this.#save(room, {used: false});
     this.#broadcast(room);
@@ -309,13 +318,17 @@ export class GameRoom extends DurableObject {
     return this.ctx.getWebSockets(key).filter(socket => socket.readyState === WebSocket.OPEN);
   }
 
+  /** When a connection last showed that it was still there. */
+  #heardAt(socket) {
+    return this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? socket.deserializeAttachment().since;
+  }
+
   /** When a player will count as away, if nothing more is heard from them. */
   #awayAt(player) {
     if (player.left) return 0;
-    const heard = this.#sockets(player.key).map(socket =>
-      this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? socket.deserializeAttachment().since);
-    if (heard.length > 0) return Math.max(...heard) + this.silentMs;
-    return (player.closedAt ?? Date.now()) + this.closedMs;
+    const times = this.#sockets(player.key).map(socket => this.#heardAt(socket) + this.silentMs);
+    if (player.closedAt || times.length === 0) times.push((player.closedAt ?? Date.now()) + this.closedMs);
+    return Math.max(...times);
   }
 
   /** Whether someone else may take this player's seat. Until they do, the player can come back. */

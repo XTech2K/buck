@@ -133,8 +133,12 @@ withServer('lobby', {}, context => {
     assert.deepEqual(names(bob.state), ['Ann Lee', null, null, null]);
     assert.deepEqual([bob.state.you, bob.state.started, bob.state.game], [null, false, null]);
 
-    // The key stays the same afterwards
-    assert.equal((await ann.create('Ann')).headers.get('Set-Cookie'), null);
+    // The key stays the same afterwards, and its cookie is renewed
+    const {cookie} = ann;
+    for (const again of [await ann.create('Ann'), await ann.request(`/api/games/${body.code}`)]) {
+      assert.ok(again.headers.get('Set-Cookie').startsWith(`${cookie}; `));
+      assert.match(again.headers.get('Set-Cookie'), /Max-Age=31536000/);
+    }
   });
 
   test('unknown games and bad requests', async () => {
@@ -426,6 +430,29 @@ withServer('dropping out', {CLOSED_MS: 250, SILENT_MS: 600}, context => {
     await sleep(500);
     assert.deepEqual(away(ann.state), [false, false, false, false]);
     assert.equal(tab.state.you, 1);
+  });
+
+  test('a lost connection that is still open does not cut short the time to come back', async () => {
+    const {code, browsers: [ann, bob]} = await startedGame(context, PINGS);
+    clearInterval(bob.pinger);
+    const tab = await new Browser(context, bob.cookie).connect(code, PINGS);
+    await sleep(700);
+    tab.close();
+    await tab.until(() => tab.closed);
+    const eve = await new Browser(context).connect(code, PINGS);
+    assert.equal(await eve.send({type: 'sit', name: 'Eve', seat: 1}), 'That seat is taken!');
+    await ann.until(() => away(ann.state)[1]);
+    assert.equal(await eve.send({type: 'sit', name: 'Eve', seat: 1}), null);
+  });
+
+  test('leaving in one tab and playing on in another', async () => {
+    const {code, browsers: [ann, bob]} = await startedGame(context, PINGS);
+    const tab = await new Browser(context, bob.cookie).connect(code, PINGS);
+    assert.equal(await bob.send({type: 'leave'}), null);
+    await ann.until(() => away(ann.state)[1]);
+    assert.equal(await tab.send({type: 'move', action: 'bidding', value: '3'}), null);
+    await ann.until(() => !away(ann.state)[1]);
+    assert.ok(await ann.send({type: 'addBot', seat: 1}));
   });
 
   test('leaving opens the seat at once, until the player returns', async () => {

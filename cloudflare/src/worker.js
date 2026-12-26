@@ -62,10 +62,10 @@ async function nextGame(request, env, room) {
   }
 }
 
-/** Gives the browser a player key if it doesn't have one yet. */
-function withKey(request, url, response, key = newPlayerKey()) {
+/** Gives the browser a player key, or sends the one it has again so that its cookie doesn't run out. */
+function withKey(request, url, response, key = playerKey(request) ?? newPlayerKey()) {
   response.headers.set('Cache-Control', 'no-store');
-  if (!playerKey(request)) response.headers.set('Set-Cookie', playerCookie(key, url));
+  response.headers.set('Set-Cookie', playerCookie(key, url));
   return response;
 }
 
