@@ -399,6 +399,9 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
     // People can sit in a bot's place
     assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 2}), null);
     assert.deepEqual(bots(bob.state), [false, null, false, true]);
+    // Moving to a bot's seat leaves the old one empty
+    assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 3}), null);
+    assert.deepEqual([bots(bob.state), names(bob.state), bob.state.you], [[false, null, null, false], ['Ann', null, null, 'Bob'], 3]);
   });
 
   test('a whole round with three bots', async () => {

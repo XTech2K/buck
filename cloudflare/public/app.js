@@ -84,6 +84,8 @@ function drawSeating() {
     byId('seating-note').textContent = 'Were you playing? Open this page in the browser you joined with to go straight back to your seat.';
   }
   byId('name-field').hidden = you !== null || (started && !open);
+  // Browsers won't submit a form with an empty required field, even a hidden one, unless it's disabled
+  byId('sit').elements.name.disabled = byId('name-field').hidden;
   byId('seated-actions').hidden = you === null;
   byId('start').disabled = !full;
   byId('to-lobby').hidden = you !== null;
