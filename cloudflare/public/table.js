@@ -42,7 +42,7 @@ function signed(points) {
   return points > 0 ? '+' + points : String(points);
 }
 
-function describe(game) {
+function describe(game, seats) {
   const waiting = game.waiting_on.filter(seat => seat !== game.player).map(seat => game.names[seat]).join(' and ');
   const yours = game.waiting_on.includes(game.player);
   const bidder = game.highest_bidder;
@@ -66,7 +66,10 @@ function describe(game) {
   const result = game.folded
     ? teamNames(game, 1 - team) + ' folded, so ' + teamNames(game, team) + ' get their bid of ' + contract()
     : teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
-  return result + (game.winning_team === null ? '' : '. ' + teamNames(game, game.winning_team) + ' win the game!');
+  if (game.winning_team !== null) return result + '. ' + teamNames(game, game.winning_team) + ' win the game!';
+  const dealer = game.next_dealer;
+  if (dealer === game.player) return result + '. Your turn to deal';
+  return result + (seats[dealer].bot ? '' : '. Waiting for ' + game.names[dealer] + ' to deal');
 }
 
 function drawScores(game) {
@@ -96,15 +99,56 @@ export function botButton(send, type, seat, text, label) {
   return button;
 }
 
+/** Trump, or High or Low, for the corner of the table. */
+function contractNode(game) {
+  const node = el('div', 'contract');
+  if (game.phase === 'bidding') return node;
+  const modifier = {h: 'High', l: 'Low'}[game.winning_bid.slice(-1)];
+  if (game.trump) {
+    const pip = el('span', 'suit' + ('hd'.includes(game.trump) ? ' red' : ''), SUITS[game.trump][0]);
+    pip.setAttribute('role', 'img');
+    pip.setAttribute('aria-label', SUITS[game.trump][1]);
+    node.append(el('small', '', 'Trump'), pip);
+  } else if (modifier) {
+    node.append(el('small', '', 'No trump'), el('strong', '', modifier));
+  }
+  return node;
+}
+
+/** Each team's tricks, for the corner of the table. The bidders' are out of how many they need. */
+function tricksNode(game) {
+  const node = el('div', 'tricks');
+  if (game.folded || !['playing', 'round_over', 'game_over'].includes(game.phase)) return node;
+  const needed = Math.min(parseInt(game.winning_bid), 6);
+  const us = game.player % 2;
+  node.append(...[us, 1 - us].map(team => {
+    const bidding = team === game.highest_bidder % 2;
+    const count = el('div');
+    count.setAttribute('role', 'img');
+    count.setAttribute('aria-label', `${team === us ? 'Your team' : 'The other team'} has taken ${game.taken[team]}`
+      + (bidding ? ` of the ${needed} tricks they need` : ' tricks'));
+    count.append(el('small', '', team === us ? 'Us' : 'Them'),
+      el('strong', '', game.taken[team] + (bidding ? '/' + needed : '')));
+    return count;
+  }));
+  return node;
+}
+
 function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
+  const started = game.trick && game.trick.some(Boolean);
+  const cardPlayed = started || game.last_trick !== null;
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
     node.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
     node.append(el('span', '', game.bids[seat] ? 'Bid: ' + bidName(game.bids[seat]) : 'No bid yet'));
     if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
-    if (game.going_along[seat]) node.append(el('span', '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded'));
+    if (game.going_along[seat]) {
+      // Only matters until play starts. It keeps its space, so that the table doesn't move
+      const answer = el('span', cardPlayed ? 'past' : '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded');
+      node.append(answer);
+    }
     if (seats[seat].away) {
       node.append(el('span', 'away', 'Away'));
       if (seat !== game.player && game.phase !== 'game_over') {
@@ -115,7 +159,6 @@ function drawTable(game, seats, send) {
   });
 
   // The finished trick stays on the table until the next card is played
-  const started = game.trick && game.trick.some(Boolean);
   const cards = started ? game.trick : game.last_trick;
   const trick = el('div', 'trick' + (started ? '' : ' done'));
   if (cards) {
@@ -127,13 +170,20 @@ function drawTable(game, seats, send) {
       trick.append(node);
     });
   }
-  document.getElementById('table').replaceChildren(...players, trick);
+  document.getElementById('table').replaceChildren(contractNode(game), tricksNode(game), ...players, trick);
 }
 
 function moveButton(send, text, action, value, quiet) {
   const button = el('button', quiet ? 'quiet' : '', text);
   button.dataset.value = value;
   button.addEventListener('click', () => send({type: 'move', action, value}));
+  return button;
+}
+
+function suitButton(send, suit) {
+  const button = moveButton(send, SUITS[suit][0], 'trump', suit);
+  button.className = 'suit' + ('hd'.includes(suit) ? ' red' : '');
+  button.setAttribute('aria-label', SUITS[suit][1]);
   return button;
 }
 
@@ -159,23 +209,29 @@ function bidLadder(moves, send) {
     }
     return column;
   }));
-  const nodes = [ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.')];
-  if (moves.includes('pass')) nodes.push(moveButton(send, bidName('pass'), 'bidding', 'pass', true));
+  const nodes = moves.includes('pass') ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : [];
+  nodes[0]?.classList.add('pass');
+  nodes.push(ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.'));
   return nodes;
 }
 
-function drawActions(game, send) {
+function drawActions(game, seats, send) {
   const buttons = [];
   if (game.phase === 'bidding') {
     if (game.moves.length) buttons.push(...bidLadder(game.moves, send));
   } else if (game.phase === 'trump') {
-    buttons.push(...game.moves.map(suit => moveButton(send, SUITS[suit][0] + ' ' + SUITS[suit][1], 'trump', suit)));
+    buttons.push(...game.moves.map(suit => suitButton(send, suit)));
   } else if (game.phase === 'going_along') {
     buttons.push(...game.moves.map(answer => moveButton(send, answer === 'y' ? 'Go along' : 'Fold', 'going_along', answer, answer === 'n')));
   } else if (game.phase === 'round_over') {
-    const button = el('button', '', 'Deal next round');
-    button.addEventListener('click', () => send({type: 'next'}));
-    buttons.push(button);
+    // The next dealer deals. A bot waits until someone is ready
+    const yours = game.next_dealer === game.player;
+    if (yours || seats[game.next_dealer].bot) {
+      const button = el('button', '', yours ? 'Deal next round' : 'Ready for next deal');
+      button.dataset.value = 'next';
+      button.addEventListener('click', () => send({type: 'next'}));
+      buttons.push(button);
+    }
   }
   document.getElementById('actions').replaceChildren(...buttons);
 }
@@ -184,10 +240,10 @@ function drawActions(game, send) {
 export function drawGame({game, seats}, send) {
   drawScores(game);
   drawTable(game, seats, send);
-  drawActions(game, send);
+  drawActions(game, seats, send);
   drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers
   const line = document.getElementById('status');
-  const text = describe(game);
+  const text = describe(game, seats);
   if (line.textContent !== text) line.textContent = text;
 }

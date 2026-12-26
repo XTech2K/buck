@@ -127,9 +127,14 @@ export class GameRoom extends DurableObject {
         const seat = seatOf(room, key);
         return changeGame(room, game => game.applyAction(seat, message.action, message.value));
       }
-      case 'next':
-        seatOf(room, key);
-        return changeGame(room, game => game.startNextRound());
+      case 'next': {
+        const seat = seatOf(room, key);
+        return changeGame(room, game => {
+          game.startNextRound();
+          // Bots don't deal by themselves, so that people have time to see the result. Anyone can go on then
+          if (seat !== game.dealer && !room.players[game.dealer].bot) throw new IllegalAction("It's not your turn to deal!");
+        });
+      }
       default:
         throw new IllegalAction('Invalid message!');
     }

@@ -50,6 +50,7 @@ export class Game {
       phase: this.phase,
       waiting_on: this.waitingOn(),
       dealer: this.dealer,
+      next_dealer: this.nextDealer(),
       bids: this.bids,
       highest_bidder: this.highest_bidder,
       winning_bid: this.winningBid(),
@@ -78,6 +79,10 @@ export class Game {
   /** Whether a finished trick is still on the table, since nobody has led the next one. */
   showingLastTrick() {
     return sum(this.taken) > 0 && !this.#currentTrick()?.some(card => card !== null);
+  }
+
+  nextDealer() {
+    return (this.dealer + 1) % 4;
   }
 
   winningBid() {
@@ -164,7 +169,7 @@ export class Game {
   }
 
   #resetRound() {
-    this.dealer = this.dealer === null ? 0 : (this.dealer + 1) % 4;
+    this.dealer = this.dealer === null ? 0 : this.nextDealer();
     this.phase = BIDDING;
     this.highest_bidder = null;
     this.trump = null;

@@ -249,8 +249,10 @@ withServer('playing', {}, context => {
       assert.equal(browsers[0].state.game.phase, 'round_over');
       assert.deepEqual(new Set(browsers.map(browser => String(browser.state.game.scores))).size, 1);
       if (round === 0) {
-        assert.equal(await browsers[3].send({type: 'next'}), null);
-        assert.ok(await browsers[1].send({type: 'next'}));
+        assert.equal(browsers[3].state.game.next_dealer, 1);
+        assert.equal(await browsers[3].send({type: 'next'}), "It's not your turn to deal!");
+        assert.equal(await browsers[1].send({type: 'next'}), null);
+        assert.equal(await browsers[1].send({type: 'next'}), "The round isn't over!");
         await everyone(browsers, state => state.game.phase === 'bidding' && state.game.dealer === 1);
       }
     }
@@ -416,7 +418,7 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
       await ann.until(() => over() || ann.state.game.moves.length > 0);
       if (!over()) await ann.send({type: 'move', action: ann.state.game.phase, value: ann.state.game.moves[0]});
     }
-    // Bots wait for a person before the next round
+    // A bot deals next, but waits for a person to be ready
     await sleep(50);
     assert.equal(ann.state.game.phase, 'round_over');
     assert.equal(await ann.send({type: 'next'}), null);
