@@ -234,6 +234,9 @@ byId('leave').addEventListener('click', () => {
   leaving = waiting;
 });
 
+// Going back after leaving can bring up the page as it was, still trying to leave. Loading it again rejoins the game
+window.addEventListener('pageshow', event => { if (event.persisted && leaving) location.reload(); });
+
 byId('next-game').addEventListener('click', async event => {
   const button = event.currentTarget;
   // The usual place for errors is behind the pop-up
