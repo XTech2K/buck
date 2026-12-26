@@ -141,7 +141,12 @@ function drawTable(game, seats, send) {
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
     node.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
-    node.append(el('span', '', game.bids[seat] ? 'Bid: ' + bidName(game.bids[seat]) : 'No bid yet'));
+    if (game.leader === null) {
+      node.append(el('span', '', game.bids[seat] ? 'Bid: ' + bidName(game.bids[seat]) : 'No bid yet'));
+    } else {
+      // Once play starts, who leads the trick takes the place of the bids. Everyone keeps the space, so that the table doesn't move
+      node.append(el('span', game.phase === 'playing' && seat === game.leader ? '' : 'past', 'Lead'));
+    }
     if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
     if (game.going_along[seat]) {
