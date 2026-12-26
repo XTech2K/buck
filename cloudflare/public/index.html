@@ -115,16 +115,30 @@
       <p>The other jack of the same color counts as a trump, not as its own suit.</p>
 
       <h3>Scoring</h3>
-      <table>
-        <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Bidders make their bid</th><td>The bid. Extra tricks don't count.</td></tr>
-          <tr><th scope="row">Bidders miss their bid</th><td>Lose the bid, or 6 if that's more</td></tr>
-          <tr><th scope="row">Other team takes tricks</th><td>1 for each trick</td></tr>
-          <tr><th scope="row">Other team takes none</th><td>Lose the bid, or 6 if that's more</td></tr>
-          <tr><th scope="row">Other team folds</th><td>0</td></tr>
-        </tbody>
-      </table>
+      <p><strong>Both teams are scored at the end of every round</strong>, each on its own result:</p>
+      <div class="scoring">
+        <section aria-labelledby="scoring-bidders">
+          <h4 id="scoring-bidders">Bidding team</h4>
+          <table>
+            <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Makes the bid</th><td>The bid. Extra tricks don't count.</td></tr>
+              <tr><th scope="row">Misses the bid</th><td>Lose the bid, or 6 if that's more</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section aria-labelledby="scoring-others">
+          <h4 id="scoring-others">Other team</h4>
+          <table>
+            <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Takes tricks</th><td>1 for each trick</td></tr>
+              <tr><th scope="row">Takes none</th><td>Lose the bid, or 6 if that's more</td></tr>
+              <tr><th scope="row">Folds</th><td>0</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
     </div>
   </dialog>
 </main>
