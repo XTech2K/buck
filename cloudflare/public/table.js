@@ -34,8 +34,13 @@ function cardNode(card, tag) {
   return node;
 }
 
-function teamNames(game, team) {
+function playerNames(game, team) {
   return game.names[team] + ' and ' + game.names[team + 2];
+}
+
+/** What to call a team: the name it was given, or else its players. */
+function teamNames(game, team) {
+  return game.team_names[team] ?? playerNames(game, team);
 }
 
 function signed(points) {
@@ -89,6 +94,8 @@ function drawScores(game) {
   body.replaceChildren(...[game.player % 2, 1 - game.player % 2].map(team => {
     const row = el('tr');
     const name = el('th', '', teamNames(game, team));
+    // Says who is on a team that has a name of its own
+    if (game.team_names[team] !== null) name.append(' ', el('small', '', playerNames(game, team)));
     name.scope = 'row';
     row.append(name, el('td', '', over ? signed(game.round_points[team]) : ''),
       el('td', '', game.taken[team]), el('td', 'points', game.scores[team]));

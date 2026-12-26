@@ -22,8 +22,9 @@ const sum = numbers => numbers.reduce((total, n) => total + n, 0);
  * as in the player's view. Never send the whole state to a player, since it has every hand.
  */
 export class Game {
-  constructor(names) {
+  constructor(names, teamNames = [null, null]) {
     this.names = names;
+    this.team_names = teamNames; // null for a team that hasn't chosen one
     this.scores = [0, 0];
     this.history = []; // The result of every finished round, oldest first
     this.dealer = null;
@@ -46,6 +47,7 @@ export class Game {
     return {
       player,
       names: this.names,
+      team_names: this.team_names,
       hand: deck.sortHand(this.hands[player], this.trump),
       moves: this.legalMoves(player),
       phase: this.phase,

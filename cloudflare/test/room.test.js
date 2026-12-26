@@ -183,6 +183,50 @@ withServer('lobby', {}, context => {
     assert.deepEqual([names(bob.state), bob.state.you], [['Ann', null, null, null], null]);
   });
 
+  test('changing names until the game starts', async () => {
+    const {browsers} = await lobby(context, 3);
+    const [ann, bob, , di] = browsers;
+    assert.equal(await bob.send({type: 'rename', name: '  Bobby  Lee '}), null);
+    await everyone(browsers, state => names(state)[1] === 'Bobby Lee');
+    assert.equal(bob.state.you, 1);
+    // Only the capitals change, so it isn't a duplicate
+    assert.equal(await bob.send({type: 'rename', name: 'BOBBY LEE'}), null);
+    for (const name of ['', ' ', 'x'.repeat(21), 'ann', 'Ole (bot)', null, undefined]) {
+      assert.ok(await bob.send({type: 'rename', name}), String(name));
+    }
+    assert.equal(await di.send({type: 'rename', name: 'Di'}), "You don't have a seat in this game!");
+    assert.equal(names(bob.state)[1], 'BOBBY LEE');
+
+    assert.equal(await ann.send({type: 'addBot', seat: 3}), null);
+    assert.equal(await ann.send({type: 'start'}), null);
+    assert.equal(ann.state.game.names[1], 'BOBBY LEE');
+    assert.equal(await ann.send({type: 'rename', name: 'Anna'}), 'The game has already started!');
+  });
+
+  test('the first seat names the teams until the game starts', async () => {
+    const {browsers} = await lobby(context, 3);
+    const [ann, bob, , di] = browsers;
+    assert.deepEqual(ann.state.teams, ['Team A', 'Team B']);
+    assert.equal(await ann.send({type: 'renameTeam', team: 1, name: ' The  Loons '}), null);
+    await everyone(browsers, state => state.teams[1] === 'The Loons');
+    assert.equal(await bob.send({type: 'renameTeam', team: 1, name: 'Bobcats'}), 'Only the player in seat 1 can name the teams!');
+    assert.equal(await di.send({type: 'renameTeam', team: 1, name: 'Bobcats'}), "You don't have a seat in this game!");
+    for (const [team, name] of [[0, 'the loons'], [0, 'x'.repeat(21)], [0, null], [0, undefined], [2, 'Bobcats'], ['0', 'Bobcats'], [undefined, 'Bobcats']]) {
+      assert.ok(await ann.send({type: 'renameTeam', team, name}), `${name} for ${team}`);
+    }
+    // Blank goes back to the usual name, unless the other team has taken it
+    assert.equal(await ann.send({type: 'renameTeam', team: 0, name: 'Walleyes'}), null);
+    assert.equal(await ann.send({type: 'renameTeam', team: 1, name: 'Team A'}), null);
+    assert.equal(await ann.send({type: 'renameTeam', team: 0, name: ''}), 'The other team is already called Team A!');
+    assert.equal(await ann.send({type: 'renameTeam', team: 1, name: ' '}), null);
+    assert.deepEqual(ann.state.teams, ['Walleyes', 'Team B']);
+
+    assert.equal(await ann.send({type: 'addBot', seat: 3}), null);
+    assert.equal(await ann.send({type: 'start'}), null);
+    assert.deepEqual(ann.state.game.team_names, ['Walleyes', null]);
+    assert.equal(await ann.send({type: 'renameTeam', team: 0, name: 'Bobcats'}), 'The game has already started!');
+  });
+
   test('two players taking one seat at once', async () => {
     const {browsers: [, bob, cy]} = await lobby(context, 1);
     const errors = await Promise.all([bob.send({type: 'sit', name: 'Bob', seat: 1}), cy.send({type: 'sit', name: 'Cy', seat: 1})]);
