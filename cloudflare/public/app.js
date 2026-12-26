@@ -167,6 +167,12 @@ byId('leave').addEventListener('click', () => {
   leaving = waiting;
 });
 
+const rules = byId('rules');
+for (const button of document.querySelectorAll('.open-rules')) button.addEventListener('click', () => rules.showModal());
+byId('close-rules').addEventListener('click', () => rules.close());
+// The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
+rules.addEventListener('click', event => { if (event.target === rules) rules.close(); });
+
 if (code) {
   for (const element of document.querySelectorAll('.code')) element.textContent = code;
   sendMessage = connect(code, {

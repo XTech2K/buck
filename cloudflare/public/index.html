@@ -27,6 +27,7 @@
         <button>Find game</button>
       </form>
     </div>
+    <p><button type="button" class="quiet open-rules">Rules</button></p>
   </section>
 
   <!-- Choosing a seat, both before the game starts and when taking over from someone -->
@@ -42,6 +43,7 @@
       <button id="start" type="button">Start game</button>
       <button id="stand" type="button" class="quiet">Leave seat</button>
     </div>
+    <p><button type="button" class="quiet open-rules">Rules</button></p>
     <p id="to-lobby"><a href="/">Go to the lobby</a></p>
   </section>
 
@@ -49,7 +51,10 @@
     <div class="bar">
       <p>Game <strong class="code"></strong></p>
       <p id="contract"></p>
-      <button id="leave" type="button" class="quiet">Leave game</button>
+      <div class="row">
+        <button type="button" class="quiet open-rules">Rules</button>
+        <button id="leave" type="button" class="quiet">Leave game</button>
+      </div>
     </div>
     <table class="scores">
       <thead><tr><th scope="col">Team</th><th scope="col">Round</th><th scope="col">Tricks</th><th scope="col">Points</th></tr></thead>
@@ -60,6 +65,67 @@
     <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
     <div class="actions row" id="actions"></div>
   </section>
+
+  <!-- These describe what src/game.js and src/bid.js do, so change them together -->
+  <dialog id="rules" aria-labelledby="rules-title">
+    <header>
+      <h2 id="rules-title">Rules of Buck</h2>
+      <button type="button" class="quiet" id="close-rules">Close</button>
+    </header>
+    <div class="rules" tabindex="0" role="region" aria-labelledby="rules-title">
+      <p>Partners sit across from each other. Everyone gets six cards, from 9 up to ace. <strong>The first team to 52 points wins.</strong> If both get there in the same round, the higher score wins, and a tie keeps the game going.</p>
+
+      <h3>Bidding</h3>
+      <p>Each player gets one turn to bid higher or pass, starting left of the dealer. The first player must bid.</p>
+      <table>
+        <thead><tr><th scope="col">Bid</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">3</th><td>3 of the 6 tricks, with trump. No folding.</td></tr>
+          <tr><th scope="row">4, 5, 6</th><td>That many tricks, with trump</td></tr>
+          <tr><th scope="row">4, 5, 6 High or Low</th><td>That many tricks, without trump. No folding.</td></tr>
+          <tr><th scope="row">12</th><td>All 6 tricks without your partner, after swapping a card with them</td></tr>
+          <tr><th scope="row">24</th><td>All 6 tricks without your partner or a swap</td></tr>
+          <tr><th scope="row">48</th><td>Hasenpfeffer: like 24, but only for the dealer, over a 24</td></tr>
+        </tbody>
+      </table>
+      <p>At the same number, High beats Low, and trump beats both.</p>
+
+      <h3>Before play</h3>
+      <ul>
+        <li>The winning bidder chooses trump, unless the bid is High or Low.</li>
+        <li>On a trump bid of 4 or more, each opponent goes along or folds. If either goes along, both play. If both fold, the bidders score their bid.</li>
+        <li>On a 12, the bidder and their partner each choose a card to swap, at the same time.</li>
+      </ul>
+
+      <h3>Playing</h3>
+      <ul>
+        <li>The bidder leads first. On High or Low, the player to the bidder's left does.</li>
+        <li>Follow the suit that was led if you can. Otherwise, play anything.</li>
+        <li>The best trump wins, or else the best card of the suit led. The winner leads next.</li>
+      </ul>
+      <table>
+        <thead><tr><th scope="col">Suit</th><th scope="col">Best to worst</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Trump</th><td>J, other J of the same color, A, K, Q, 10, 9</td></tr>
+          <tr><th scope="row">Other suits, and High</th><td>A, K, Q, J, 10, 9</td></tr>
+          <tr><th scope="row">Low</th><td>9, 10, J, Q, K, A</td></tr>
+        </tbody>
+      </table>
+      <p>The other jack of the same color counts as a trump, not as its own suit.</p>
+
+      <h3>Scoring</h3>
+      <table>
+        <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Bidders make their bid</th><td>The bid. Extra tricks don't count.</td></tr>
+          <tr><th scope="row">Bidders miss their bid</th><td>Lose the bid, or 6 if that's more</td></tr>
+          <tr><th scope="row">Other team takes tricks</th><td>1 for each trick</td></tr>
+          <tr><th scope="row">Other team takes none</th><td>Lose the bid, or 6 if that's more</td></tr>
+          <tr><th scope="row">Other team folds</th><td>0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
 </main>
 </body>
 </html>
