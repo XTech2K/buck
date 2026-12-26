@@ -2,7 +2,7 @@
 // says about the game.
 
 import {connect} from './connection.js';
-import {drawGame, el} from './table.js';
+import {botButton, drawGame, el} from './table.js';
 
 const byId = id => document.getElementById(id);
 const errorLine = byId('error');
@@ -49,7 +49,7 @@ function receive(message) {
     return;
   }
   if (leaving) return location.assign('/');
-  if (state?.started && state.you !== null && message.you === null) showError('Someone else has taken your seat.');
+  if (state?.started && state.you !== null && message.you === null) showError('Your seat has been taken over. You can take over from a bot, or from a player who is away.');
   state = message;
   draw();
 }
@@ -71,14 +71,14 @@ function draw() {
 function drawSeating() {
   const {started, you, seats} = state;
   const full = !seats.includes(null);
-  const open = seats.some(seat => seat?.away);
+  const open = seats.some(seat => seat?.away || seat?.bot);
   if (!started) {
     byId('seating-help').textContent = 'Share this code or the page link with the other players. '
-      + 'Partners sit across from each other: seats 1 and 3, and seats 2 and 4.';
-    byId('seating-note').textContent = full ? '' : 'The game can start once all four seats are taken.';
+      + 'Choose a seat on the same team as your partner. Partners sit across from each other, and turns go in seat order.';
+    byId('seating-note').textContent = full ? '' : 'The game can start once all four seats are taken. You can fill empty seats with bots.';
   } else {
     byId('seating-help').textContent = open
-      ? "This game has started, but you can take over for a player who is away. You'll get their hand, and carry on where they left off."
+      ? "This game has started, but you can take over from a bot, or from a player who is away. You'll get their hand, and carry on where they left off."
       : "This game has started and all four players are here. If someone drops out, you'll be able to take their seat.";
     byId('seating-note').textContent = 'Were you playing? Open this page in the browser you joined with to go straight back to your seat.';
   }
@@ -87,21 +87,45 @@ function drawSeating() {
   byId('start').disabled = !full;
   byId('to-lobby').hidden = you !== null;
 
-  byId('seats').replaceChildren(...seats.map((player, seat) => {
-    const row = el('li');
-    const label = el('span', '', `${seat + 1}. `);
-    if (player) label.append(player.name + (seat === you ? ' (you) ' : ' '));
-    if (!player || player.away) label.append(el('small', '', player ? 'Away' : 'Empty'));
-    row.append(label);
-    if ((!player || player.away) && seat !== you) {
-      const button = el('button', 'quiet', started ? 'Take over' : 'Sit here');
-      button.dataset.value = `seat-${seat}`;
-      button.value = seat;
-      button.setAttribute('aria-label', started ? `Take over for ${player.name}` : `Sit in seat ${seat + 1}`);
-      row.append(button);
-    }
-    return row;
+  byId('teams').replaceChildren(...['Team A', 'Team B'].map((name, team) => {
+    const node = el('section', 'team');
+    const heading = el('h2', '', name);
+    heading.id = `team-${team}`;
+    if (you !== null && you % 2 === team) heading.append(' ', el('small', '', 'Your team'));
+    const list = el('ul', 'seats');
+    list.setAttribute('aria-labelledby', heading.id);
+    list.append(...[team, team + 2].map(seat => seatRow(seat, name)));
+    node.append(heading, list);
+    return node;
   }));
+}
+
+function seatRow(seat, team) {
+  const {started, you, seats} = state;
+  const player = seats[seat];
+  const open = !player || player.away || player.bot;
+  const row = el('li', seat === you ? 'you' : '');
+  const label = el('div', 'who');
+  label.append(el('small', '', `Seat ${seat + 1}`));
+  label.append(el('span', player ? 'name' : 'name empty', player ? player.name + (seat === you ? ' (you)' : '') : 'Empty'));
+  if (player?.away) label.append(el('small', '', 'Away'));
+  row.append(label);
+  const buttons = el('div', 'row');
+  if (open && seat !== you) {
+    const button = el('button', 'quiet', started ? 'Take over' : 'Sit here');
+    button.dataset.value = `seat-${seat}`;
+    button.value = seat;
+    button.setAttribute('aria-label', (started ? `Take over from ${player.name}, seat ${seat + 1}` : `Sit here, seat ${seat + 1}`) + `, ${team}`);
+    buttons.append(button);
+  }
+  // People who aren't in the game can't change its bots
+  if (you !== null && !started && open && seat !== you) {
+    buttons.append(player?.bot
+      ? botButton(send, 'removeBot', seat, 'Remove', `Remove ${player.name}, seat ${seat + 1}, ${team}`)
+      : botButton(send, 'addBot', seat, 'Add bot', `Add a bot, seat ${seat + 1}, ${team}`));
+  }
+  row.append(buttons);
+  return row;
 }
 
 byId('create').addEventListener('submit', async event => {
@@ -142,6 +166,12 @@ byId('leave').addEventListener('click', () => {
   send({type: 'leave'});
   leaving = waiting;
 });
+
+const rules = byId('rules');
+for (const button of document.querySelectorAll('.open-rules')) button.addEventListener('click', () => rules.showModal());
+byId('close-rules').addEventListener('click', () => rules.close());
+// The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
+rules.addEventListener('click', event => { if (event.target === rules) rules.close(); });
 
 if (code) {
   for (const element of document.querySelectorAll('.code')) element.textContent = code;

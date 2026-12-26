@@ -1,5 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 
+import {chooseMove} from './bot.js';
 import {IllegalAction} from './errors.js';
 import {Game} from './game.js';
 import {playerKey} from './player.js';
@@ -7,14 +8,19 @@ import {playerKey} from './player.js';
 const MAX_NAME_LENGTH = 20;
 const MAX_MESSAGE_LENGTH = 1000;
 const SECOND = 1000;
+const BOT_NAMES = ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)'];
 const DAY = 24 * 60 * 60 * SECOND;
 
 /**
  * One game, from its lobby to its end, and everyone connected to it.
  *
- * Browsers hold a WebSocket open and send {type: 'sit' | 'leave' | 'start' | 'move' | 'next', ...}.
+ * Browsers hold a WebSocket open and send
+ * {type: 'sit' | 'leave' | 'addBot' | 'removeBot' | 'start' | 'move' | 'next', ...}.
  * After every change, each one is sent {type: 'state', ...} with only what that player may know.
  * They can also be sent {type: 'error', message}, or {type: 'expired'} when the game is deleted.
+ *
+ * A bot's seat has {bot: true} and no key. Bots move from the alarm, so that people can follow the play
+ * and so that a restart doesn't lose their turn.
  *
  * Messages are handled one at a time. Storage is synchronous, so as long as nothing here awaits
  * between loading the room and saving it, simultaneous moves can't overwrite each other.
@@ -27,6 +33,7 @@ export class GameRoom extends DurableObject {
     this.closedMs = env.CLOSED_MS ?? 30 * SECOND;
     this.silentMs = env.SILENT_MS ?? 90 * SECOND;
     this.expireMs = env.EXPIRE_MS ?? 30 * DAY;
+    this.botMs = env.BOT_MS ?? 1.2 * SECOND;
     // Answers pings without waking the game up, and notes when each connection last sent one
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -88,7 +95,7 @@ export class GameRoom extends DurableObject {
     this.#disconnected(socket);
   }
 
-  /** Runs when someone may have gone away, or when the game has been unused for long enough. */
+  /** Runs when it's a bot's turn, when someone may have gone away, or when the game has been unused for long enough. */
   async alarm() {
     const room = this.#load();
     if (!room) return;
@@ -99,7 +106,11 @@ export class GameRoom extends DurableObject {
     }
     // Restarts drop connections without telling us, so start those players' countdowns here
     for (const player of room.players) {
-      if (player && !player.closedAt && this.#sockets(player.key).length === 0) player.closedAt = Date.now();
+      if (player && !player.bot && !player.closedAt && this.#sockets(player.key).length === 0) player.closedAt = Date.now();
+    }
+    if (room.botAt && Date.now() >= room.botAt) {
+      playBot(room);
+      room.botAt = null;
     }
     this.#save(room, {used: false});
     this.#broadcast(room);
@@ -109,6 +120,8 @@ export class GameRoom extends DurableObject {
     switch (message.type) {
       case 'sit': return this.#sit(room, key, message);
       case 'leave': return this.#leave(room, key);
+      case 'addBot': return this.#addBot(room, key, message);
+      case 'removeBot': return this.#removeBot(room, key, message);
       case 'start': return this.#start(room, key);
       case 'move': {
         const seat = seatOf(room, key);
@@ -122,22 +135,40 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  /** Takes a seat that is empty or whose player is away. In the lobby, this also moves a player. */
+  /** Takes a seat that is empty, a bot's, or whose player is away. In the lobby, this also moves a player. */
   #sit(room, key, {name, seat}) {
     name = cleanName(name);
     if (![0, 1, 2, 3].includes(seat)) throw new IllegalAction('Please choose a seat!');
     const current = room.players.findIndex(player => player?.key === key);
     const holder = room.players[seat];
     if (room.game && current !== -1) throw new IllegalAction('You already have a seat in this game!');
-    if (holder && seat !== current && !this.#isAway(holder)) throw new IllegalAction('That seat is taken!');
+    if (holder && seat !== current && !holder.bot && !this.#isAway(holder)) throw new IllegalAction('That seat is taken!');
     const sameName = player => player.name.toLowerCase() === name.toLowerCase();
     if (room.players.some((player, i) => player && i !== seat && i !== current && sameName(player))) {
       throw new IllegalAction(`Someone in this game is already called ${name}!`);
     }
     // Replacing the player means that the previous one's key stops working
     if (current !== -1) room.players[current] = null;
-    room.players[seat] = {key, name, left: false, closedAt: null};
-    if (room.game) room.game.names[seat] = name;
+    fillSeat(room, seat, {key, name, left: false, closedAt: null});
+  }
+
+  /** Puts a bot in a seat that is empty or whose player is away. Only someone in the game can do this. */
+  #addBot(room, key, {seat}) {
+    seatOf(room, key);
+    if (![0, 1, 2, 3].includes(seat)) throw new IllegalAction('Please choose a seat!');
+    const holder = room.players[seat];
+    if (holder && (holder.bot || holder.key === key || !this.#isAway(holder))) throw new IllegalAction('That seat is taken!');
+    const taken = room.players.map(player => player?.name.toLowerCase());
+    const name = BOT_NAMES.find(name => !taken.includes(name.toLowerCase()));
+    fillSeat(room, seat, {bot: true, name});
+  }
+
+  /** Empties a bot's seat in the lobby. Once the game has started, someone has to take over instead. */
+  #removeBot(room, key, {seat}) {
+    seatOf(room, key);
+    if (room.game) throw new IllegalAction('The game has already started!');
+    if (![0, 1, 2, 3].includes(seat) || !room.players[seat]?.bot) throw new IllegalAction("There isn't a bot in that seat!");
+    room.players[seat] = null;
   }
 
   /** Gives up a seat. Once the game has started, the player can return until someone takes it. */
@@ -170,10 +201,25 @@ export class GameRoom extends DurableObject {
 
   #save(room, {used = true} = {}) {
     if (used) room.usedAt = Date.now();
+    this.#scheduleBot(room);
     this.ctx.storage.kv.put('room', room);
-    const times = room.players.filter(Boolean).map(player => this.#awayAt(player)).filter(time => time > Date.now());
+    const times = room.players.filter(player => player && !player.bot).map(player => this.#awayAt(player)).filter(time => time > Date.now());
+    if (room.botAt) times.push(room.botAt);
     // This isn't awaited, but replies are held back until it has been stored
     this.ctx.storage.setAlarm(Math.min(...times, room.usedAt + this.expireMs));
+  }
+
+  /** Decides when the next bot moves, keeping the time if a bot is already about to. */
+  #scheduleBot(room) {
+    const game = room.game && Game.load(room.game);
+    if (!game || botToMove(room, game) === undefined) {
+      room.botAt = null;
+      return;
+    }
+    // A finished trick stays on the table until the next card, so leave longer to look at it
+    const played = game.playedCards().length;
+    const trickDone = played > 0 && game.viewFor(0).trick?.every(card => card === null);
+    room.botAt ??= Date.now() + this.botMs * (trickDone ? 2 : 1);
   }
 
   #sockets(key) {
@@ -191,11 +237,11 @@ export class GameRoom extends DurableObject {
 
   /** Whether someone else may take this player's seat. Until they do, the player can come back. */
   #isAway(player) {
-    return Date.now() >= this.#awayAt(player);
+    return !player.bot && Date.now() >= this.#awayAt(player);
   }
 
   #broadcast(room) {
-    const seats = room.players.map(player => player && {name: player.name, away: this.#isAway(player)});
+    const seats = room.players.map(player => player && {name: player.name, away: this.#isAway(player), bot: player.bot === true});
     const game = room.game && Game.load(room.game);
     for (const socket of this.ctx.getWebSockets()) {
       const {key} = socket.deserializeAttachment() ?? {};
@@ -246,6 +292,26 @@ function seatOf(room, key) {
   const seat = room.players.findIndex(player => player?.key === key);
   if (seat === -1) throw new IllegalAction("You don't have a seat in this game!");
   return seat;
+}
+
+/** Gives a seat to a new player, who carries on from where the last one left off. */
+function fillSeat(room, seat, player) {
+  room.players[seat] = player;
+  if (room.game) room.game.names[seat] = player.name;
+}
+
+/** The seat of a bot that can move now, or undefined. */
+function botToMove(room, game) {
+  return game.waitingOn().find(seat => room.players[seat].bot);
+}
+
+/** Makes one move for a bot, if one can move. */
+function playBot(room) {
+  changeGame(room, game => {
+    const seat = botToMove(room, game);
+    if (seat === undefined) return;
+    game.applyAction(seat, game.phase, chooseMove(game.viewFor(seat), game.playedCards()));
+  });
 }
 
 function changeGame(room, change) {

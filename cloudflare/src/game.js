@@ -70,6 +70,11 @@ export class Game {
     };
   }
 
+  /** Every card played so far this round, which everyone at the table has seen. */
+  playedCards() {
+    return this.tricks.flat().filter(card => card !== null);
+  }
+
   winningBid() {
     return this.highest_bidder === null ? null : this.bids[this.highest_bidder];
   }

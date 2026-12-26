@@ -1,6 +1,8 @@
 // Draws the card table from what the server says this player can see. The server decides what is
 // allowed: 'moves' lists every legal move for this player.
 
+import {drawHand} from './hand.js';
+
 const RANKS = {9: ['9', 'Nine'], t: ['10', 'Ten'], j: ['J', 'Jack'], q: ['Q', 'Queen'], k: ['K', 'King'], a: ['A', 'Ace']};
 const SUITS = {
   s: ['\u2660\uFE0E', 'spades'], h: ['\u2665\uFE0E', 'hearts'],
@@ -84,7 +86,17 @@ function drawScores(game) {
   document.getElementById('contract').textContent = [bid, trump].filter(Boolean).join('. ');
 }
 
-function drawTable(game, seats) {
+/** A button that adds or removes a bot. It isn't a submit button, since it can be inside the seating form. */
+export function botButton(send, type, seat, text, label) {
+  const button = el('button', 'quiet', text);
+  button.type = 'button';
+  button.dataset.value = `bot-${seat}`;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', () => send({type, seat}));
+  return button;
+}
+
+function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
@@ -93,7 +105,12 @@ function drawTable(game, seats) {
     if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
     if (game.going_along[seat]) node.append(el('span', '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded'));
-    if (seats[seat].away) node.append(el('span', 'away', 'Away'));
+    if (seats[seat].away) {
+      node.append(el('span', 'away', 'Away'));
+      if (seat !== game.player && game.phase !== 'game_over') {
+        node.append(botButton(send, 'addBot', seat, 'Add bot', `Have a bot take over from ${name}`));
+      }
+    }
     return node;
   });
 
@@ -120,12 +137,37 @@ function moveButton(send, text, action, value, quiet) {
   return button;
 }
 
+/** One column for each count, from low to high. Within a column, the bids are stronger towards the top. */
+function bidLadder(moves, send) {
+  const bidButton = (bid, text, className) => {
+    const button = moveButton(send, text, 'bidding', bid);
+    button.className = className;
+    button.disabled = !moves.includes(bid);
+    button.setAttribute('aria-label', bidName(bid));
+    return button;
+  };
+  // Bids that are too low stay in place but can't be chosen. 48 is only shown when it's allowed, which is rare
+  const counts = ['3', '4', '5', '6', '12', '24', '48'].filter(count => count !== '48' || moves.includes(count));
+  const ladder = el('div', 'bids');
+  ladder.setAttribute('role', 'group');
+  ladder.setAttribute('aria-label', 'Bids, from low to high');
+  ladder.append(...counts.map(count => {
+    const column = el('div', 'bid');
+    column.append(bidButton(count, count, 'count'));
+    if (['4', '5', '6'].includes(count)) {
+      column.append(bidButton(count + 'h', 'High', 'option'), bidButton(count + 'l', 'Low', 'option'));
+    }
+    return column;
+  }));
+  const nodes = [ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.')];
+  if (moves.includes('pass')) nodes.push(moveButton(send, bidName('pass'), 'bidding', 'pass', true));
+  return nodes;
+}
+
 function drawActions(game, send) {
   const buttons = [];
   if (game.phase === 'bidding') {
-    // Passing comes last, and the rest go from low to high
-    const bids = [...game.moves].sort((a, b) => (a === 'pass') - (b === 'pass'));
-    buttons.push(...bids.map(bid => moveButton(send, bidName(bid), 'bidding', bid, bid === 'pass')));
+    if (game.moves.length) buttons.push(...bidLadder(game.moves, send));
   } else if (game.phase === 'trump') {
     buttons.push(...game.moves.map(suit => moveButton(send, SUITS[suit][0] + ' ' + SUITS[suit][1], 'trump', suit)));
   } else if (game.phase === 'going_along') {
@@ -138,25 +180,12 @@ function drawActions(game, send) {
   document.getElementById('actions').replaceChildren(...buttons);
 }
 
-function drawHand(game, send) {
-  const choosing = ['playing', 'exchange'].includes(game.phase) && game.moves.length > 0;
-  const hand = document.getElementById('hand');
-  hand.classList.toggle('idle', !choosing);
-  hand.replaceChildren(...game.hand.map(card => {
-    const node = cardNode(card, 'button');
-    node.dataset.value = card;
-    node.disabled = !choosing || !game.moves.includes(card);
-    node.addEventListener('click', () => send({type: 'move', action: game.phase, value: card}));
-    return node;
-  }));
-}
-
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
 export function drawGame({game, seats}, send) {
   drawScores(game);
-  drawTable(game, seats);
+  drawTable(game, seats, send);
   drawActions(game, send);
-  drawHand(game, send);
+  drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers
   const line = document.getElementById('status');
   const text = describe(game);

@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import {describe, test} from 'node:test';
+
+import {chooseMove} from '../src/bot.js';
+import {GAME_OVER, Game, ROUND_OVER} from '../src/game.js';
+
+const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
+
+/** What player 1 sees, with player 1 having won the bid unless changed. */
+function view(changes) {
+  return {
+    player: 1, hand: HAND, moves: changes.hand ?? HAND, phase: 'playing', highest_bidder: 1, winning_bid: '4', trump: 'h',
+    exchanged: null, sitting_out: null, trick: [null, null, null, null], leader: 1, ...changes,
+  };
+}
+
+const choose = (changes, played = []) => chooseMove(view(changes), played);
+
+describe('bidding', () => {
+  const bid = (hand, moves) => choose({phase: 'bidding', hand: hand.split(' '), moves});
+  const ALL = ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
+
+  test('stronger hands bid more', () => {
+    assert.equal(bid('9d qd kc tc qs 9h', ALL), '3');
+    assert.equal(bid('9d qd kc tc qs 9h', ['pass', ...ALL.slice(1)]), 'pass');
+    assert.equal(bid('jh jd ah kh qh as', ALL), '24');
+    assert.equal(bid('jh ah kh as 9d tc', ALL), '4');
+  });
+
+  test('a hand with one weakness bids 12 instead of 5', () => {
+    assert.equal(bid('jh ah kh as ac tc', ALL), '12');
+  });
+
+  test('hands of all aces or all nines go high or low', () => {
+    assert.equal(bid('ad kd ah kh ac as', ALL.slice(0, -2)), '6h');
+    assert.equal(bid('9d td 9h th 9c 9s', ALL), '6l');
+  });
+
+  test('trump is the longest strong suit', () => {
+    assert.equal(choose({phase: 'trump', hand: ['jc', 'kc', '9c', '9d', 'th', 'qs'], moves: ['d', 'h', 'c', 's']}), 'c');
+  });
+});
+
+test('going along depends on the bid', () => {
+  const along = (winning_bid, hand) => choose({phase: 'going_along', winning_bid, hand: hand.split(' '), moves: ['y', 'n'], highest_bidder: 0});
+  assert.equal(along('4', '9d td qd 9c tc qc'), 'y');
+  assert.equal(along('12', '9d td qd 9c tc qc'), 'n');
+  assert.equal(along('12', 'jh ah ad 9c tc qc'), 'y');
+});
+
+describe('exchanging on a 12', () => {
+  const give = (hand, bidder) => choose({phase: 'exchange', winning_bid: '12', hand: hand.split(' '), highest_bidder: bidder});
+
+  test('the partner gives a trump jack, then another ace, then the best trump', () => {
+    assert.equal(give('jd jh ah as 9c tc', 3), 'jh');
+    assert.equal(give('jd ah as kh 9c tc', 3), 'jd');
+    assert.equal(give('ah kh as 9c tc qc', 3), 'as');
+    assert.equal(give('9h ah kh ks 9c tc', 3), 'ah');
+    assert.equal(give('kd ks 9c tc qc 9s', 3)[0], 'k');
+  });
+
+  test('the bidder gives their worst card', () => {
+    assert.equal(give('jh jd ah 9h as tc', 1), 'tc');
+  });
+});
+
+describe('playing', () => {
+  test('wins as cheaply as possible when playing last', () => {
+    assert.equal(choose({hand: ['ac', 'kc', '9c'], trick: ['qc', null, 'tc', '9s'], leader: 2}), 'kc');
+  });
+
+  test("doesn't beat a partner who is winning", () => {
+    assert.equal(choose({hand: ['ac', '9c'], trick: ['tc', null, null, 'kc'], leader: 3}), '9c');
+  });
+
+  test('throws away the worst card when it cannot win', () => {
+    assert.equal(choose({hand: ['kc', '9c'], trick: ['ac', null, null, null], leader: 0}), '9c');
+  });
+
+  test('on a low bid, low cards win', () => {
+    assert.equal(choose({hand: ['9c', 'ac'], trick: ['tc', null, null, null], leader: 0, trump: null, winning_bid: '4l'}), '9c');
+  });
+
+  test('remembers which cards have been played', () => {
+    const hand = ['kc', '9d'];
+    assert.equal(choose({hand, trump: 'h', highest_bidder: 0}, []), '9d');
+    assert.equal(choose({hand, trump: 'h', highest_bidder: 0}, ['ac']), 'kc');
+  });
+});
+
+/** Plays a whole game. strategies has one for each team. */
+function play(strategies) {
+  const game = new Game(['Ann', 'Bob', 'Cy', 'Di']);
+  for (let moves = 0; game.phase !== GAME_OVER; moves++) {
+    assert.ok(moves < 20000, 'The game never ended');
+    if (game.phase === ROUND_OVER) {
+      game.startNextRound();
+      continue;
+    }
+    const [player] = game.waitingOn();
+    const seen = game.viewFor(player);
+    const move = strategies[player % 2](seen, game.playedCards());
+    assert.ok(seen.moves.includes(move), `${move} during ${game.phase}`);
+    game.applyAction(player, game.phase, move);
+  }
+  return game.winningTeam();
+}
+
+test('always bidding 24 is not a winning strategy', () => {
+  const bluff = (seen, played) => (seen.phase === 'bidding' && seen.moves.includes('24') ? '24' : chooseMove(seen, played));
+  let won = 0;
+  for (let i = 0; i < 20; i++) won += play([chooseMove, bluff]) === 0;
+  assert.ok(won >= 15, `Won only ${won} of 20`);
+});
+
+test('bots only make legal moves, and beat random play', () => {
+  const random = ({moves}) => moves[Math.floor(Math.random() * moves.length)];
+  let won = 0;
+  for (let i = 0; i < 30; i++) won += play([chooseMove, random]) === 0;
+  for (let i = 0; i < 100; i++) play([chooseMove, chooseMove]);
+  assert.ok(won >= 27, `Won only ${won} of 30`);
+});

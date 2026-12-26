@@ -379,3 +379,62 @@ withServer('expiry', {EXPIRE_MS: 400}, context => {
     assert.equal((await ann.request(`/api/games/${code}`)).status, 404);
   });
 });
+
+withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
+  const bots = state => state.seats.map(seat => seat?.bot ?? null);
+
+  test('adding and removing bots in the lobby', async () => {
+    const {browsers: [ann, bob]} = await lobby(context, 1);
+    assert.ok(await bob.send({type: 'addBot', seat: 1}), 'only players can add bots');
+    for (const seat of [0, 4, '1', undefined]) assert.ok(await ann.send({type: 'addBot', seat}), String(seat));
+    for (const seat of [1, 2, 3]) assert.equal(await ann.send({type: 'addBot', seat}), null);
+    assert.ok(await ann.send({type: 'addBot', seat: 1}));
+    assert.deepEqual([bots(ann.state), away(ann.state)], [[false, true, true, true], [false, false, false, false]]);
+    assert.equal(new Set(names(ann.state)).size, 4);
+
+    for (const seat of [0, 4, '__proto__', undefined]) assert.ok(await ann.send({type: 'removeBot', seat}), String(seat));
+    assert.ok(await bob.send({type: 'removeBot', seat: 1}));
+    assert.equal(await ann.send({type: 'removeBot', seat: 1}), null);
+    assert.equal(names(ann.state)[1], null);
+    // People can sit in a bot's place
+    assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 2}), null);
+    assert.deepEqual(bots(bob.state), [false, null, false, true]);
+  });
+
+  test('a whole round with three bots', async () => {
+    const {browsers: [ann]} = await lobby(context, 1);
+    for (const seat of [1, 2, 3]) await ann.send({type: 'addBot', seat});
+    assert.equal(await ann.send({type: 'start'}), null);
+    assert.ok(await ann.send({type: 'removeBot', seat: 1}));
+    const over = () => ['round_over', 'game_over'].includes(ann.state.game.phase);
+    while (!over()) {
+      await ann.until(() => over() || ann.state.game.moves.length > 0);
+      if (!over()) await ann.send({type: 'move', action: ann.state.game.phase, value: ann.state.game.moves[0]});
+    }
+    // Bots wait for a person before the next round
+    await sleep(50);
+    assert.equal(ann.state.game.phase, 'round_over');
+    assert.equal(await ann.send({type: 'next'}), null);
+    await ann.until(() => ann.state.game.waiting_on.includes(0));
+  });
+
+  test('a bot fills in for someone who left, until a person takes over', async () => {
+    const {code, browsers} = await startedGame(context);
+    const [ann, bob, cy] = browsers;
+    assert.ok(await ann.send({type: 'addBot', seat: 1}), 'Bob is still here');
+    await bob.send({type: 'leave'});
+    await ann.until(() => away(ann.state)[1]);
+    // Nothing happens until someone asks for a bot
+    await sleep(100);
+    assert.deepEqual([bots(ann.state)[1], ann.state.game.bids[1]], [false, null]);
+    assert.equal(await ann.send({type: 'addBot', seat: 1}), null);
+    await everyone([ann, cy], state => state.game.bids[1] !== null && state.seats[1].bot);
+    await bob.until(() => bob.state.you === null && bob.state.game === null);
+
+    const eve = await new Browser(context).connect(code);
+    assert.equal(eve.state.game, null);
+    assert.equal(await eve.send({type: 'sit', name: 'Eve', seat: 1}), null);
+    assert.deepEqual([eve.state.you, eve.state.game.names[1], bots(eve.state)[1]], [1, 'Eve', false]);
+    assert.equal(eve.state.game.hand.length, 6);
+  });
+});
