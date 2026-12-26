@@ -2,7 +2,7 @@ import {DurableObject} from 'cloudflare:workers';
 
 import {chooseMove} from './bot.js';
 import {IllegalAction} from './errors.js';
-import {Game, ROUND_OVER} from './game.js';
+import {GAME_OVER, Game, ROUND_OVER} from './game.js';
 import {playerKey} from './player.js';
 
 const MAX_NAME_LENGTH = 20;
@@ -54,6 +54,31 @@ export class GameRoom extends DurableObject {
     }
     this.#save(room);
     return {};
+  }
+
+  /** Creates the game with every seat empty. Returns {taken} if it can't. */
+  createEmpty() {
+    if (this.#load()) return {taken: true};
+    this.#save({players: [null, null, null, null], game: null});
+    return {};
+  }
+
+  /** The code of the game that follows this one, or null if nobody has asked for it yet. Returns {error} if this player can't ask. */
+  finished(key) {
+    const room = this.#load();
+    if (!room) return {error: 'There is no game with that code!'};
+    if (!room.players.some(player => player?.key && player.key === key)) return {error: "You don't have a seat in this game!"};
+    if (room.game?.phase !== GAME_OVER) return {error: "The game isn't over!"};
+    return {next: room.next ?? null};
+  }
+
+  /** Sets the code of the game that follows, unless it has changed from previous. Returns the one to use. */
+  setNext(code, previous) {
+    const room = this.#load();
+    if (!room || (room.next ?? null) !== previous) return room?.next ?? code;
+    room.next = code;
+    this.#save(room);
+    return code;
   }
 
   exists() {

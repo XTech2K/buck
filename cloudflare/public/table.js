@@ -113,9 +113,22 @@ function resultNode(game, {bidder, bid, trump, folded, made}) {
   return node;
 }
 
-/** Every finished round, newest first, with each team's points and its total after that round. */
+/** A team's total. As on paper, one below zero is circled instead of having a minus sign. */
+function totalNode(score) {
+  if (score >= 0) return el('strong', '', score);
+  const node = el('strong', 'negative', -score);
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', `minus ${-score}`);
+  return node;
+}
+
+/** Every finished round, newest first, with each team's total after that round. Once the game is over, the winners go above. */
 function drawHistory(game) {
-  const body = document.getElementById('history-body');
+  const over = game.winning_team !== null;
+  document.getElementById('history-title').textContent = over ? 'Final score' : 'Score history';
+  document.getElementById('game-end').hidden = !over;
+  document.getElementById('winners').textContent = over ? teamNames(game, game.winning_team) + ' win!' : '';
+  const body = document.getElementById('history-rounds');
   if (game.history.length === 0) {
     body.replaceChildren(el('p', '', 'No rounds have been finished yet.'));
     return;
@@ -134,7 +147,7 @@ function drawHistory(game) {
     number.scope = 'row';
     row.append(number, resultNode(game, round), ...teams.map(team => {
       const cell = el('td');
-      cell.append(el('strong', '', round.scores[team]), ' ', el('small', '', signed(round.points[team])));
+      cell.append(totalNode(round.scores[team]));
       return cell;
     }));
     return row;

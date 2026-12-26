@@ -205,8 +205,13 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 #history th:nth-child(2), #history td:nth-child(2) { text-align: left; }
 #history thead th { font-size: .875rem; font-weight: 400; vertical-align: bottom; }
 #history td small { display: block; }
+#history :is(th, td):nth-child(n + 3) { text-align: center; }
+#history td:nth-child(n + 3) { vertical-align: middle; }
 #history .red, #history .missed { color: var(--red); }
 #history strong { font-size: 1.15rem; }
+#history .negative { display: inline-block; min-width: 2em; height: 2em; border: 2px solid; border-radius: 1em; line-height: calc(2em - 4px); }
+#game-end { margin-bottom: 1.25rem; text-align: center; }
+#winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 
 @media (max-width: 36rem) {
   /* Keeps the code and the buttons on one line on most phones */

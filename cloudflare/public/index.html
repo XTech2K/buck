@@ -148,11 +148,18 @@
       <h2 id="history-title">Score history</h2>
       <button type="button" class="quiet close">Close</button>
     </header>
-    <div class="popup-body" id="history-body" tabindex="0" role="region" aria-labelledby="history-title"></div>
+    <div class="popup-body" tabindex="0" role="region" aria-labelledby="history-title">
+      <div id="game-end" hidden>
+        <p id="winners"></p>
+        <button id="next-game" type="button">New game</button>
+        <p class="error" id="next-game-error" role="alert"></p>
+      </div>
+      <div id="history-rounds"></div>
+    </div>
   </dialog>
 
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
-  <footer class="version">Version 1.3</footer>
+  <footer class="version">Version 1.4</footer>
 </main>
 </body>
 </html>

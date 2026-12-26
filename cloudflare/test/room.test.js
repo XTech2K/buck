@@ -279,6 +279,70 @@ withServer('playing', {}, context => {
   });
 });
 
+withServer('after the game', {CLOSED_MS: 250}, context => {
+  const next = (browser, code) => browser.request(`/api/games/${code}/next`, {method: 'POST'});
+
+  /** Bob and Di bid 24 every round and the others fold, so they win in three rounds. */
+  async function finishedGame() {
+    const {code, browsers} = await startedGame(context, {pings: 100});
+    const act = async (seat, message) => {
+      assert.equal(await browsers[seat].send(message), null);
+      const seen = JSON.stringify(browsers[seat].state.game.waiting_on) + browsers[seat].state.game.phase;
+      await everyone(browsers, state => JSON.stringify(state.game.waiting_on) + state.game.phase === seen);
+    };
+    while (browsers[0].state.game.phase !== 'game_over') {
+      const {phase, waiting_on: [seat], next_dealer: dealer} = browsers[0].state.game;
+      if (phase === 'round_over') {
+        for (const other of [0, 1, 2, 3]) if (other !== dealer) await act(other, {type: 'ready'});
+        await act(dealer, {type: 'next'});
+        continue;
+      }
+      const {moves} = browsers[seat].state.game;
+      const bid = seat % 2 === 1 && moves.includes('24') ? '24' : moves.includes('pass') ? 'pass' : '3';
+      await act(seat, {type: 'move', action: phase, value: {bidding: bid, trump: 'h', going_along: 'n'}[phase]});
+    }
+    return {code, browsers};
+  }
+
+  test('players who ask for a new game all get the same one, with empty seats', async () => {
+    const {code, browsers} = await finishedGame();
+    const [ann, bob, cy, di] = browsers;
+    assert.equal(ann.state.game.winning_team, 1);
+    await di.send({type: 'leave'});
+    await ann.until(() => away(ann.state)[3]);
+    await ann.send({type: 'addBot', seat: 3});
+    const [first, second] = await Promise.all([next(ann, code), next(bob, code)]);
+    assert.deepEqual([first.status, second.status], [200, 200]);
+    assert.notEqual(first.body.code, code);
+    assert.deepEqual(second.body, first.body);
+    assert.deepEqual((await next(cy, code)).body, first.body);
+    // Di's seat was given away
+    assert.equal((await next(di, code)).status, 400);
+
+    for (const browser of [ann, bob]) {
+      browser.close();
+      await browser.connect(first.body.code, {pings: 100});
+    }
+    assert.deepEqual([names(ann.state), ann.state.you, ann.state.started], [[null, null, null, null], null, false]);
+    // Anyone can take any seat, and start once they're full
+    assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 0}), null);
+    assert.equal(await ann.send({type: 'sit', name: 'Ann', seat: 1}), null);
+    for (const seat of [2, 3]) assert.equal(await ann.send({type: 'addBot', seat}), null);
+    assert.equal(await ann.send({type: 'start'}), null);
+    assert.deepEqual([ann.state.you, ann.state.game.scores], [1, [0, 0]]);
+  });
+
+  test('only players in a finished game can', async () => {
+    const {code, browsers: [ann]} = await startedGame(context);
+    const early = await next(ann, code);
+    assert.deepEqual([early.status, early.body.error], [400, "The game isn't over!"]);
+    const eve = await next(new Browser(context), code);
+    assert.deepEqual([eve.status, eve.body.error], [400, "You don't have a seat in this game!"]);
+    assert.equal((await ann.request(`/api/games/${code}/next`)).status, 405);
+    assert.equal((await next(ann, 'nope')).status, 404);
+  });
+});
+
 // Short times, so that the tests don't take minutes
 withServer('dropping out', {CLOSED_MS: 250, SILENT_MS: 600}, context => {
   const PINGS = {pings: 100};
