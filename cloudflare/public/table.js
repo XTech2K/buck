@@ -172,13 +172,13 @@ function drawHistory(game) {
   }
 }
 
-/** A button that adds or removes a bot. It isn't a submit button, since it can be inside the seating form. */
-export function botButton(send, type, seat, text, label) {
+/** A button for adding or removing a bot. It isn't a submit button, since it can be inside the seating form. */
+export function botButton(seat, text, label, onClick) {
   const button = el('button', 'quiet', text);
   button.type = 'button';
   button.dataset.value = `bot-${seat}`;
   button.setAttribute('aria-label', label);
-  button.addEventListener('click', () => send({type, seat}));
+  button.addEventListener('click', onClick);
   return button;
 }
 
@@ -263,7 +263,7 @@ function bidNode(game, seat) {
   return el('span', 'bid-made' + kind + (game.leader === null ? '' : ' past'), text);
 }
 
-function drawTable(game, seats, send) {
+function drawTable(game, seats, chooseBot) {
   const position = seat => (seat - game.player + 4) % 4;
   const started = game.trick && game.trick.some(Boolean);
   const cardPlayed = started || game.last_trick !== null;
@@ -291,7 +291,7 @@ function drawTable(game, seats, send) {
     if (seats[seat].away) {
       node.append(el('span', 'away', 'Away'));
       if (seat !== game.player && game.phase !== 'game_over') {
-        node.append(botButton(send, 'addBot', seat, 'Add bot', `Have a bot take over from ${name}`));
+        node.append(botButton(seat, 'Add bot', `Have a bot take over from ${name}`, () => chooseBot(seat)));
       }
     }
     return node;
@@ -394,11 +394,11 @@ function drawActions(game, deal, send) {
   document.getElementById('actions').replaceChildren(...buttons);
 }
 
-/** Draws a game that this player has a seat in. send is called with the message for each move. */
-export function drawGame({game, seats, deal}, send) {
+/** Draws a game that this player has a seat in. send is called with the message for each move, and chooseBot with a seat to add a bot to. */
+export function drawGame({game, seats, deal}, send, chooseBot) {
   drawScores(game);
   drawHistory(game);
-  drawTable(game, seats, send);
+  drawTable(game, seats, chooseBot);
   drawActions(game, deal, send);
   drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers

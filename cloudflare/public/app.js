@@ -16,12 +16,14 @@ let waiting = false;
 let leaving = false;
 let endShown = false;
 let renaming = null; // What the pop-up renames: 'player', or a team's number
+let botSeat = null; // The seat that the pop-up adds a bot to
 
 function show(section) {
   for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
   // The history belongs to a game that this player is no longer in
   if (section !== 'game') byId('history').close();
   if (section !== 'seating') byId('rename').close();
+  if (section === 'lobby') byId('bots').close();
 }
 
 function showError(text) {
@@ -83,8 +85,9 @@ function draw() {
   drawn = json;
   const focused = document.activeElement?.dataset?.value;
   const playing = state.game !== null;
-  if (playing) drawGame(state, send);
+  if (playing) drawGame(state, send, chooseBot);
   else drawSeating();
+  updateBots();
   show(playing ? 'game' : 'seating');
   // Only once, so that it stays closed after someone closes it
   if (playing && state.game.winning_team !== null && !endShown) {
@@ -158,11 +161,38 @@ function seatRow(seat, team) {
   // People who aren't in the game can't change its bots
   if (you !== null && !started && open && seat !== you) {
     buttons.append(player?.bot
-      ? botButton(send, 'removeBot', seat, 'Remove', `Remove ${player.name}, seat ${seat + 1}, ${team}`)
-      : botButton(send, 'addBot', seat, 'Add bot', `Add a bot, seat ${seat + 1}, ${team}`));
+      ? botButton(seat, 'Remove', `Remove ${player.name}, seat ${seat + 1}, ${team}`, () => send({type: 'removeBot', seat}))
+      : botButton(seat, 'Add bot', `Add a bot, seat ${seat + 1}, ${team}`, () => chooseBot(seat)));
   }
   row.append(buttons);
   return row;
+}
+
+/** Opens the pop-up for choosing which bot to add to a seat. */
+function chooseBot(seat) {
+  botSeat = seat;
+  byId('bot-list').replaceChildren(...state.bots.map(name => {
+    const button = el('button', '', name);
+    button.type = 'button';
+    button.value = name;
+    button.addEventListener('click', () => {
+      if (waiting) return;
+      // Closed first, since errors are shown on the page behind it
+      byId('bots').close();
+      send({type: 'addBot', seat, name});
+    });
+    return button;
+  }));
+  updateBots();
+  byId('bots').showModal();
+}
+
+/** Turns off the bots that are already playing, and closes the pop-up if the seat no longer needs one. */
+function updateBots() {
+  const {you, seats, game} = state;
+  const player = seats[botSeat];
+  if (you === null || (player && !player.away) || game?.phase === 'game_over') byId('bots').close();
+  for (const button of byId('bot-list').children) button.disabled = seats.some(seat => seat?.name === button.value);
 }
 
 /** A button that opens the pop-up for changing the player's own name or a team's. */
