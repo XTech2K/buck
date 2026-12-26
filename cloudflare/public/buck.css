@@ -58,10 +58,11 @@ input {
 .team h2 { margin: 0; }
 .team h2 small { margin-left: .4rem; color: var(--lamp); font-weight: 400; }
 .seats { list-style: none; margin: 0; padding: 0; }
-.seats li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; padding: .5rem 0; }
+.seats li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; min-height: 4.25rem; padding: .5rem 0; }
 .seats li + li { border-top: 1px solid var(--shallow); }
-.seats button { flex: none; }
-.seats .who { min-width: 0; }
+.seats .row { flex: none; justify-content: flex-end; gap: .4rem; }
+.seats button { padding: .4rem .7rem; }
+.seats .who { flex: 1 1 7rem; min-width: 0; }
 .seats .who > * { display: block; }
 .seats .name { overflow-wrap: anywhere; font-weight: 600; }
 .seats .empty { color: var(--mist); font-weight: 400; }
@@ -94,6 +95,7 @@ input {
 .player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player span { font-size: .875rem; color: var(--mist); }
 .player .away { color: var(--lamp); }
+.player button { margin-top: .25rem; padding: .2rem .6rem; font-size: .875rem; }
 
 .trick { grid-area: trick; display: grid; grid-template: ". t ." auto "l . r" auto ". b ." auto / var(--card) var(--card) var(--card); justify-content: center; align-content: center; gap: .15rem; min-height: 13rem; --card: 3rem; }
 .trick .card { width: var(--card); }

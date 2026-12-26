@@ -84,7 +84,17 @@ function drawScores(game) {
   document.getElementById('contract').textContent = [bid, trump].filter(Boolean).join('. ');
 }
 
-function drawTable(game, seats) {
+/** A button that adds or removes a bot. It isn't a submit button, since it can be inside the seating form. */
+export function botButton(send, type, seat, text, label) {
+  const button = el('button', 'quiet', text);
+  button.type = 'button';
+  button.dataset.value = `bot-${seat}`;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', () => send({type, seat}));
+  return button;
+}
+
+function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
@@ -93,7 +103,12 @@ function drawTable(game, seats) {
     if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
     if (game.going_along[seat]) node.append(el('span', '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded'));
-    if (seats[seat].away) node.append(el('span', 'away', 'Away'));
+    if (seats[seat].away) {
+      node.append(el('span', 'away', 'Away'));
+      if (seat !== game.player && game.phase !== 'game_over') {
+        node.append(botButton(send, 'addBot', seat, 'Add bot', `Have a bot take over from ${name}`));
+      }
+    }
     return node;
   });
 
@@ -179,7 +194,7 @@ function drawHand(game, send) {
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
 export function drawGame({game, seats}, send) {
   drawScores(game);
-  drawTable(game, seats);
+  drawTable(game, seats, send);
   drawActions(game, send);
   drawHand(game, send);
   // Only changes to the text are read out by screen readers

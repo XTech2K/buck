@@ -14,6 +14,8 @@ npm run dev
 
 Then open http://localhost:8787. Each player needs a separate browser or browser profile, since a browser can only hold one seat in a game.
 
+To play with fewer people, use Add bot in any empty seat.
+
 To run the tests, run `npm test` in the `cloudflare` folder.
 
 ## Deploying
@@ -27,4 +29,5 @@ Everything is in the `cloudflare` folder:
 - `src/worker.js` creates and finds games.
 - `src/room.js` runs one game: its seats, moves and connections. It describes the messages that browsers send and receive.
 - `src/game.js`, `src/bid.js` and `src/deck.js` are the rules.
+- `src/bot.js` is how bots choose their moves. Its thresholds came from simulated games.
 - `wrangler.jsonc` is the Cloudflare configuration.
