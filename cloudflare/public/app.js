@@ -44,8 +44,8 @@ function send(message) {
 function receive(message) {
   waiting = false;
   if (message.type === 'error') {
-    // Someone else dealing first isn't a mistake
-    if (lastSent !== 'next') showError(message.message);
+    // The next round starting first isn't a mistake
+    if (!['ready', 'next'].includes(lastSent)) showError(message.message);
     leaving = false;
     return;
   }

@@ -42,7 +42,14 @@ function signed(points) {
   return points > 0 ? '+' + points : String(points);
 }
 
-function describe(game) {
+/** What this player can do about the next deal: 'deal', 'ready', or null to wait. */
+function dealTask(game, deal) {
+  if (game.phase !== 'round_over') return null;
+  if (game.next_dealer === game.player) return deal.allowed ? 'deal' : null;
+  return deal.allowed || deal.ready[game.player] ? null : 'ready';
+}
+
+function describe(game, deal) {
   const waiting = game.waiting_on.filter(seat => seat !== game.player).map(seat => game.names[seat]).join(' and ');
   const yours = game.waiting_on.includes(game.player);
   const bidder = game.highest_bidder;
@@ -65,8 +72,15 @@ function describe(game) {
   const team = bidder % 2;
   const result = game.folded
     ? teamNames(game, 1 - team) + ' folded, so ' + teamNames(game, team) + ' get their bid of ' + contract()
-    : teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
-  return result + (game.winning_team === null ? '' : '. ' + teamNames(game, game.winning_team) + ' win the game!');
+    : (game.made_bid ? '' : 'Uffdah! ') + teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
+  if (game.winning_team !== null) return result + '. ' + teamNames(game, game.winning_team) + ' win the game!';
+  const dealer = game.next_dealer;
+  const task = dealTask(game, deal);
+  if (task === 'deal') return result + '. Your turn to deal';
+  if (task === 'ready') return result + '. Are you ready for the next deal?';
+  if (deal.allowed) return result + '. Waiting for ' + game.names[dealer] + ' to deal';
+  const others = game.names.filter((name, seat) => seat !== dealer && !deal.ready[seat]);
+  return result + '. Waiting for ' + others.join(' and ') + ' to be ready';
 }
 
 function drawScores(game) {
@@ -96,15 +110,112 @@ export function botButton(send, type, seat, text, label) {
   return button;
 }
 
+/** Trump, or High or Low, for the corner of the table. */
+function contractNode(game) {
+  const node = el('div', 'contract');
+  if (game.phase === 'bidding') return node;
+  const modifier = {h: 'High', l: 'Low'}[game.winning_bid.slice(-1)];
+  if (game.trump) {
+    const pip = el('span', 'suit' + ('hd'.includes(game.trump) ? ' red' : ''), SUITS[game.trump][0]);
+    pip.setAttribute('role', 'img');
+    pip.setAttribute('aria-label', SUITS[game.trump][1]);
+    node.append(el('small', '', 'Trump'), pip);
+  } else if (modifier) {
+    node.append(el('small', '', 'No trump'), el('strong', '', modifier));
+  }
+  return node;
+}
+
+/** Each team's tricks, for the corner of the table. The bidders' are out of how many they need. */
+function tricksNode(game) {
+  const node = el('div', 'tricks');
+  if (game.folded || !['playing', 'round_over', 'game_over'].includes(game.phase)) return node;
+  const needed = Math.min(parseInt(game.winning_bid), 6);
+  const us = game.player % 2;
+  node.append(...[us, 1 - us].map(team => {
+    const bidding = team === game.highest_bidder % 2;
+    const count = el('div');
+    count.setAttribute('role', 'img');
+    count.setAttribute('aria-label', `${team === us ? 'Your team' : 'The other team'} has taken ${game.taken[team]}`
+      + (bidding ? ` of the ${needed} tricks they need` : ' tricks'));
+    count.append(el('small', '', team === us ? 'Us' : 'Them'),
+      el('strong', '', game.taken[team] + (bidding ? '/' + needed : '')));
+    return count;
+  }));
+  return node;
+}
+
+/**
+ * A bid that changes how the round is played, for the middle of the table until the first card is led.
+ * Choosing a card to swap on a 12 looks different from playing one, since the two are easy to mix up.
+ */
+function noticeNode(game) {
+  if (!['trump', 'going_along', 'exchange', 'playing'].includes(game.phase)) return null;
+  const count = parseInt(game.winning_bid);
+  const modifier = game.winning_bid.slice(-1);
+  const bidder = game.highest_bidder;
+  const who = bidder === game.player ? 'You play' : game.names[bidder] + ' plays';
+  // The full name of a 48 is too wide for a title here
+  let title = count === 48 ? '48' : bidName(game.winning_bid);
+  let details;
+  if (game.phase === 'exchange') {
+    const partner = game.names[(game.player + 2) % 4];
+    const swapping = game.player % 2 === bidder % 2;
+    const choosing = game.waiting_on.includes(game.player);
+    title = choosing ? 'Pass a card' : 'Passing cards';
+    if (choosing) details = `This card goes to ${partner}. You aren't playing it.`;
+    else if (swapping) details = `Waiting for ${partner} to pass you a card`;
+    else details = `${game.names[bidder]} and ${game.names[(bidder + 2) % 4]} each pass one`;
+  } else if (count === 12) {
+    details = who + ' alone, ' + (game.phase === 'playing' ? 'and the cards are passed. Time to play!' : 'after passing cards');
+  } else if (count > 12) {
+    details = (count === 48 ? 'Hasenpfeffer! ' : '') + who + ' alone, without passing cards';
+  } else if (modifier === 'h') {
+    details = 'No trump. Aces are best';
+  } else if (modifier === 'l') {
+    details = 'No trump. Nines are best';
+  } else {
+    return null;
+  }
+  const node = el('div', 'notice' + (game.phase === 'exchange' ? ' passing' : ''));
+  node.append(el('strong', '', title), el('span', '', details));
+  return node;
+}
+
+/** A player's bid. Once play starts it's hidden, but keeps its space, so that the table doesn't move. */
+function bidNode(game, seat) {
+  const bid = game.bids[seat];
+  const kind = !bid ? ' none' : bid === 'pass' ? ' pass' : seat === game.highest_bidder ? ' highest' : '';
+  // The full name of a 48 doesn't fit here
+  const text = !bid ? 'No bid yet' : bid === '48' ? bid : bidName(bid);
+  return el('span', 'bid-made' + kind + (game.leader === null ? '' : ' past'), text);
+}
+
 function drawTable(game, seats, send) {
   const position = seat => (seat - game.player + 4) % 4;
+  const started = game.trick && game.trick.some(Boolean);
+  const cardPlayed = started || game.last_trick !== null;
   const players = game.names.map((name, seat) => {
     const node = el('div', 'player at-' + position(seat) + (game.waiting_on.includes(seat) ? ' turn' : ''));
-    node.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
-    node.append(el('span', '', game.bids[seat] ? 'Bid: ' + bidName(game.bids[seat]) : 'No bid yet'));
-    if (seat === game.dealer) node.append(el('span', '', 'Dealer'));
+    const title = el('div', 'name');
+    title.append(el('strong', '', name + (seat === game.player ? ' (you)' : '')));
+    if (seat === game.dealer) {
+      const chip = el('span', 'dealer', 'D');
+      chip.title = 'Dealer';
+      chip.setAttribute('role', 'img');
+      chip.setAttribute('aria-label', 'Dealer');
+      title.append(chip);
+    }
+    node.append(title);
+    if (game.leader === null) node.append(bidNode(game, seat));
     if (seat === game.sitting_out) node.append(el('span', '', 'Sitting out'));
-    if (game.going_along[seat]) node.append(el('span', '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded'));
+    if (game.going_along[seat]) {
+      // Only matters until play starts. It keeps its space, so that the table doesn't move
+      const answer = el('span', cardPlayed ? 'past' : '', game.going_along[seat] === 'y' ? 'Going along' : 'Folded');
+      node.append(answer);
+    }
+    // Hidden once play starts, so it goes last to not leave a gap
+    if (game.leader !== null) node.append(bidNode(game, seat));
     if (seats[seat].away) {
       node.append(el('span', 'away', 'Away'));
       if (seat !== game.player && game.phase !== 'game_over') {
@@ -115,7 +226,6 @@ function drawTable(game, seats, send) {
   });
 
   // The finished trick stays on the table until the next card is played
-  const started = game.trick && game.trick.some(Boolean);
   const cards = started ? game.trick : game.last_trick;
   const trick = el('div', 'trick' + (started ? '' : ' done'));
   if (cards) {
@@ -127,13 +237,22 @@ function drawTable(game, seats, send) {
       trick.append(node);
     });
   }
-  document.getElementById('table').replaceChildren(...players, trick);
+  const notice = cardPlayed ? null : noticeNode(game);
+  if (notice) trick.append(notice);
+  document.getElementById('table').replaceChildren(contractNode(game), tricksNode(game), ...players, trick);
 }
 
 function moveButton(send, text, action, value, quiet) {
   const button = el('button', quiet ? 'quiet' : '', text);
   button.dataset.value = value;
   button.addEventListener('click', () => send({type: 'move', action, value}));
+  return button;
+}
+
+function suitButton(send, suit) {
+  const button = moveButton(send, SUITS[suit][0], 'trump', suit);
+  button.className = 'suit' + ('hd'.includes(suit) ? ' red' : '');
+  button.setAttribute('aria-label', SUITS[suit][1]);
   return button;
 }
 
@@ -159,35 +278,60 @@ function bidLadder(moves, send) {
     }
     return column;
   }));
-  const nodes = [ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.')];
-  if (moves.includes('pass')) nodes.push(moveButton(send, bidName('pass'), 'bidding', 'pass', true));
+  const nodes = moves.includes('pass') ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : [];
+  nodes[0]?.classList.add('pass');
+  nodes.push(ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.'));
   return nodes;
 }
 
-function drawActions(game, send) {
+let countdown = null;
+
+/** Shows the seconds left on a button. The server decides when the time is really up. */
+function countDown(button, text, msLeft) {
+  const end = performance.now() + msLeft;
+  const tick = () => { button.textContent = `${text} (${Math.max(1, Math.ceil((end - performance.now()) / 1000))})`; };
+  // Otherwise a screen reader could read out every second
+  button.setAttribute('aria-label', text);
+  tick();
+  countdown = setInterval(tick, 200);
+}
+
+function drawActions(game, deal, send) {
+  clearInterval(countdown);
   const buttons = [];
   if (game.phase === 'bidding') {
     if (game.moves.length) buttons.push(...bidLadder(game.moves, send));
   } else if (game.phase === 'trump') {
-    buttons.push(...game.moves.map(suit => moveButton(send, SUITS[suit][0] + ' ' + SUITS[suit][1], 'trump', suit)));
+    buttons.push(...game.moves.map(suit => suitButton(send, suit)));
   } else if (game.phase === 'going_along') {
     buttons.push(...game.moves.map(answer => moveButton(send, answer === 'y' ? 'Go along' : 'Fold', 'going_along', answer, answer === 'n')));
   } else if (game.phase === 'round_over') {
-    const button = el('button', '', 'Deal next round');
-    button.addEventListener('click', () => send({type: 'next'}));
-    buttons.push(button);
+    // The next dealer deals, once the others are ready or the countdown ends
+    const yours = game.next_dealer === game.player;
+    if (yours || !deal.allowed) {
+      const type = yours ? 'next' : 'ready';
+      const text = yours ? 'Deal next round' : deal.ready[game.player] ? "You're ready" : 'Ready for next deal';
+      const button = el('button', 'deal', text);
+      button.dataset.value = type;
+      button.disabled = dealTask(game, deal) === null;
+      button.addEventListener('click', () => send({type}));
+      if (!deal.allowed) countDown(button, text, deal.ms_left);
+      buttons.push(button);
+    }
   }
   document.getElementById('actions').replaceChildren(...buttons);
 }
 
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
-export function drawGame({game, seats}, send) {
+export function drawGame({game, seats, deal}, send) {
   drawScores(game);
   drawTable(game, seats, send);
-  drawActions(game, send);
+  drawActions(game, deal, send);
   drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers
   const line = document.getElementById('status');
-  const text = describe(game);
+  const text = describe(game, deal);
   if (line.textContent !== text) line.textContent = text;
+  const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
+  line.classList.toggle('yours', yours);
 }

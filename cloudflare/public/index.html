@@ -62,9 +62,9 @@
     </table>
     <div class="table" id="table"></div>
     <p class="status" id="status" aria-live="polite"></p>
+    <div class="actions row" id="actions"></div>
     <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
     <p class="note" id="hand-help">Drag cards to reorder your hand.</p>
-    <div class="actions row" id="actions"></div>
   </section>
 
   <!-- These describe what src/game.js and src/bid.js do, so change them together -->
@@ -141,6 +141,9 @@
       </div>
     </div>
   </dialog>
+
+  <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
+  <footer class="version">Version 1.2</footer>
 </main>
 </body>
 </html>
