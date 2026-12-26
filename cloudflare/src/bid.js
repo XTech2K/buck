@@ -29,14 +29,12 @@ export function canFold(bid) {
 }
 
 export function validateGoingAlong(answer) {
-  if (['y', 'yes'].includes(answer)) return 'y';
-  if (['n', 'no'].includes(answer)) return 'n';
+  if (['y', 'n'].includes(answer)) return answer;
   throw new IllegalAction('Please answer y or n!');
 }
 
 /** Returns the bid if it's allowed. previous is the highest bid so far, or null for the first. */
 export function validateBid(text, previous, isDealer) {
-  if (text === '') throw new IllegalAction('Must enter a bid!');
   const bid = parse(text);
   const highest = parse(previous ?? 'pass');
 
@@ -54,7 +52,7 @@ export function validateBid(text, previous, isDealer) {
     throw new IllegalAction(`Bid of ${text} is too low to beat existing bid of ${previous}!`);
   }
   if (bid.count === '48' && !(highest.count === '24' && isDealer)) {
-    throw new IllegalAction('Cannot Hossenfeffer unless last bid was 24 and you are dealer!');
+    throw new IllegalAction('Cannot bid Hasenpfeffer unless the last bid was 24 and you are the dealer!');
   }
   return text;
 }

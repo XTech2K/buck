@@ -15,7 +15,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const [, code, socket] = url.pathname.match(/^\/api\/games(?:\/([^/]+)(\/socket)?)?$/) ?? [];
-    if (!url.pathname.startsWith('/api/games') || (url.pathname !== '/api/games' && !code)) return fail('Not found', 404);
+    if (url.pathname !== '/api/games' && !code) return fail('Not found', 404);
 
     // Other sites must not be able to act as a player who visits them
     const origin = request.headers.get('Origin');

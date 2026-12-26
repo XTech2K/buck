@@ -2,7 +2,6 @@ import {IllegalAction} from './errors.js';
 
 // Cards are written as their value and suit, such as 'th' for the ten of hearts
 export const SUITS = ['d', 'h', 'c', 's'];
-const SUIT_NAMES = ['diamonds', 'hearts', 'clubs', 'spades'];
 const VALUES = ['9', 't', 'j', 'q', 'k', 'a'];
 
 export const DECK = SUITS.flatMap(suit => VALUES.map(value => value + suit));
@@ -45,7 +44,6 @@ export function evalCard(card, trump, led, modifier) {
 
 export function validateTrump(trump) {
   if (SUITS.includes(trump)) return trump;
-  if (SUIT_NAMES.includes(trump)) return SUITS[SUIT_NAMES.indexOf(trump)];
   throw new IllegalAction(`${trump} is an invalid trump!`);
 }
 
