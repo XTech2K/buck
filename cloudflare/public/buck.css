@@ -97,7 +97,8 @@ input {
 .player .away { color: var(--lamp); }
 .player button { margin-top: .25rem; padding: .2rem .6rem; font-size: .875rem; }
 
-.trick { grid-area: trick; display: grid; grid-template: ". t ." auto "l . r" auto ". b ." auto / var(--card) var(--card) var(--card); justify-content: center; align-content: center; gap: .15rem; min-height: 13rem; --card: 3rem; }
+/* Every row is as tall as a card, even when empty, so that cards don't move as others are played */
+.trick { grid-area: trick; display: grid; grid-template: ". t ." var(--card-height) "l . r" var(--card-height) ". b ." var(--card-height) / var(--card) var(--card) var(--card); justify-content: center; align-content: center; gap: .15rem; min-height: 13rem; --card: 3rem; --card-height: calc(var(--card) * 7 / 5); }
 .trick .card { width: var(--card); }
 .trick .p0 { grid-area: b; } .trick .p1 { grid-area: l; } .trick .p2 { grid-area: t; } .trick .p3 { grid-area: r; }
 .trick.done .card:not(.won) { opacity: .5; }
@@ -156,6 +157,11 @@ input {
 .rules th, .rules td { padding: .35rem .5rem; border-bottom: 1px solid var(--mist); text-align: left; vertical-align: top; }
 .rules th:first-child { width: 36%; padding-left: 0; }
 .rules thead th { font-size: .875rem; font-weight: 400; }
+.scoring { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+.scoring section { padding: .6rem .75rem; border: 1px solid var(--mist); border-top: 4px solid var(--lake); border-radius: .4rem; }
+.scoring h4 { margin: 0; font-size: 1rem; }
+.scoring table { margin: .25rem 0 0; }
+.scoring tbody tr:last-child > * { border-bottom: 0; }
 
 @media (max-width: 36rem) {
   .bar { margin-bottom: .4rem; }

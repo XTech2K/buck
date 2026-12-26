@@ -1,5 +1,5 @@
-// This player's own hand, which they can put in any order by dragging or with the arrow keys. The
-// order is only kept in this browser tab: the server and the other players never know about it.
+// This player's own hand, which they can put in any order by dragging. The order is only kept in
+// this browser tab: the server and the other players never know about it.
 
 const DRAG_DISTANCE = 8; // pixels before a tap becomes a drag
 
@@ -71,14 +71,6 @@ export function drawHand(game, cardNode, play) {
       const wasDragged = makeDraggable(node, index, container, move);
       node.addEventListener('click', () => {
         if (playable && !wasDragged()) play(card);
-      });
-      node.addEventListener('keydown', event => {
-        const to = index + ({ArrowLeft: -1, ArrowRight: 1}[event.key] ?? 0);
-        if (to === index || event.ctrlKey || event.altKey || event.metaKey) return;
-        event.preventDefault();
-        if (to < 0 || to >= cards.length) return;
-        move(to);
-        container.children[to].focus();
       });
       return node;
     }));
