@@ -109,6 +109,13 @@ input {
 .status { min-height: 1.5rem; margin: .9rem 0 .6rem; overflow-wrap: anywhere; font-size: 1.1rem; font-weight: 600; }
 .actions { justify-content: center; margin-top: .9rem; }
 .actions:empty { display: none; }
+.bids { display: flex; justify-content: center; align-items: flex-start; gap: .4rem; width: 100%; }
+.bid { flex: 0 1 5rem; min-width: 0; overflow: hidden; border-radius: .4rem; }
+.bid button { display: block; width: 100%; padding: .4rem 0; border-radius: 0; }
+.bid button:focus-visible { outline-offset: -3px; outline-color: var(--ink); }
+.bid .count { min-height: 3.25rem; font-size: 1.5rem; font-weight: 700; }
+.bid .option { margin-top: 2px; background: var(--mist); }
+.actions .note { width: 100%; margin: 0; max-width: none; text-align: center; font-size: .875rem; }
 .hand { display: flex; justify-content: center; gap: .4rem; }
 .hand .card { flex: 0 1 5rem; font-size: 1.5rem; }
 .hand .card:disabled { opacity: 1; background: var(--mist); }
@@ -127,6 +134,8 @@ input {
   .player span { font-size: .8rem; }
   .trick { min-height: 10.5rem; --card: 2.4rem; }
   .trick .card { font-size: 1rem; }
+  .bids { gap: .25rem; }
+  .bid .option { font-size: .875rem; }
 }
 
 [hidden] { display: none !important; }

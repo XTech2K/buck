@@ -120,12 +120,37 @@ function moveButton(send, text, action, value, quiet) {
   return button;
 }
 
+/** One column for each count, from low to high. Within a column, the bids are stronger towards the top. */
+function bidLadder(moves, send) {
+  const bidButton = (bid, text, className) => {
+    const button = moveButton(send, text, 'bidding', bid);
+    button.className = className;
+    button.disabled = !moves.includes(bid);
+    button.setAttribute('aria-label', bidName(bid));
+    return button;
+  };
+  // Bids that are too low stay in place but can't be chosen. 48 is only shown when it's allowed, which is rare
+  const counts = ['3', '4', '5', '6', '12', '24', '48'].filter(count => count !== '48' || moves.includes(count));
+  const ladder = el('div', 'bids');
+  ladder.setAttribute('role', 'group');
+  ladder.setAttribute('aria-label', 'Bids, from low to high');
+  ladder.append(...counts.map(count => {
+    const column = el('div', 'bid');
+    column.append(bidButton(count, count, 'count'));
+    if (['4', '5', '6'].includes(count)) {
+      column.append(bidButton(count + 'h', 'High', 'option'), bidButton(count + 'l', 'Low', 'option'));
+    }
+    return column;
+  }));
+  const nodes = [ladder, el('p', 'note', 'Bids rise from left to right. At the same number, High beats Low, and the number alone (with trump) beats both.')];
+  if (moves.includes('pass')) nodes.push(moveButton(send, bidName('pass'), 'bidding', 'pass', true));
+  return nodes;
+}
+
 function drawActions(game, send) {
   const buttons = [];
   if (game.phase === 'bidding') {
-    // Passing comes last, and the rest go from low to high
-    const bids = [...game.moves].sort((a, b) => (a === 'pass') - (b === 'pass'));
-    buttons.push(...bids.map(bid => moveButton(send, bidName(bid), 'bidding', bid, bid === 'pass')));
+    if (game.moves.length) buttons.push(...bidLadder(game.moves, send));
   } else if (game.phase === 'trump') {
     buttons.push(...game.moves.map(suit => moveButton(send, SUITS[suit][0] + ' ' + SUITS[suit][1], 'trump', suit)));
   } else if (game.phase === 'going_along') {
