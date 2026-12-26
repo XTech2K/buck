@@ -42,7 +42,14 @@ function signed(points) {
   return points > 0 ? '+' + points : String(points);
 }
 
-function describe(game, seats) {
+/** What this player can do about the next deal: 'deal', 'ready', or null to wait. */
+function dealTask(game, deal) {
+  if (game.phase !== 'round_over') return null;
+  if (game.next_dealer === game.player) return deal.allowed ? 'deal' : null;
+  return deal.allowed || deal.ready[game.player] ? null : 'ready';
+}
+
+function describe(game, deal) {
   const waiting = game.waiting_on.filter(seat => seat !== game.player).map(seat => game.names[seat]).join(' and ');
   const yours = game.waiting_on.includes(game.player);
   const bidder = game.highest_bidder;
@@ -68,8 +75,12 @@ function describe(game, seats) {
     : teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
   if (game.winning_team !== null) return result + '. ' + teamNames(game, game.winning_team) + ' win the game!';
   const dealer = game.next_dealer;
-  if (dealer === game.player) return result + '. Your turn to deal';
-  return result + (seats[dealer].bot ? '' : '. Waiting for ' + game.names[dealer] + ' to deal');
+  const task = dealTask(game, deal);
+  if (task === 'deal') return result + '. Your turn to deal';
+  if (task === 'ready') return result + '. Are you ready for the next deal?';
+  if (deal.allowed) return result + '. Waiting for ' + game.names[dealer] + ' to deal';
+  const others = game.names.filter((name, seat) => seat !== dealer && !deal.ready[seat]);
+  return result + '. Waiting for ' + others.join(' and ') + ' to be ready';
 }
 
 function drawScores(game) {
@@ -258,7 +269,20 @@ function bidLadder(moves, send) {
   return nodes;
 }
 
-function drawActions(game, seats, send) {
+let countdown = null;
+
+/** Shows the seconds left on a button. The server decides when the time is really up. */
+function countDown(button, text, msLeft) {
+  const end = performance.now() + msLeft;
+  const tick = () => { button.textContent = `${text} (${Math.max(1, Math.ceil((end - performance.now()) / 1000))})`; };
+  // Otherwise a screen reader could read out every second
+  button.setAttribute('aria-label', text);
+  tick();
+  countdown = setInterval(tick, 200);
+}
+
+function drawActions(game, deal, send) {
+  clearInterval(countdown);
   const buttons = [];
   if (game.phase === 'bidding') {
     if (game.moves.length) buttons.push(...bidLadder(game.moves, send));
@@ -267,12 +291,16 @@ function drawActions(game, seats, send) {
   } else if (game.phase === 'going_along') {
     buttons.push(...game.moves.map(answer => moveButton(send, answer === 'y' ? 'Go along' : 'Fold', 'going_along', answer, answer === 'n')));
   } else if (game.phase === 'round_over') {
-    // The next dealer deals. A bot waits until someone is ready
+    // The next dealer deals, once the others are ready or the countdown ends
     const yours = game.next_dealer === game.player;
-    if (yours || seats[game.next_dealer].bot) {
-      const button = el('button', '', yours ? 'Deal next round' : 'Ready for next deal');
-      button.dataset.value = 'next';
-      button.addEventListener('click', () => send({type: 'next'}));
+    if (yours || !deal.allowed) {
+      const type = yours ? 'next' : 'ready';
+      const text = yours ? 'Deal next round' : deal.ready[game.player] ? "You're ready" : 'Ready for next deal';
+      const button = el('button', 'deal', text);
+      button.dataset.value = type;
+      button.disabled = dealTask(game, deal) === null;
+      button.addEventListener('click', () => send({type}));
+      if (!deal.allowed) countDown(button, text, deal.ms_left);
       buttons.push(button);
     }
   }
@@ -280,15 +308,15 @@ function drawActions(game, seats, send) {
 }
 
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
-export function drawGame({game, seats}, send) {
+export function drawGame({game, seats, deal}, send) {
   drawScores(game);
   drawTable(game, seats, send);
-  drawActions(game, seats, send);
+  drawActions(game, deal, send);
   drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers
   const line = document.getElementById('status');
-  const text = describe(game, seats);
+  const text = describe(game, deal);
   if (line.textContent !== text) line.textContent = text;
-  const yours = game.waiting_on.includes(game.player) || (game.phase === 'round_over' && game.next_dealer === game.player);
+  const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
   line.classList.toggle('yours', yours);
 }

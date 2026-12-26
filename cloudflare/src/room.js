@@ -2,7 +2,7 @@ import {DurableObject} from 'cloudflare:workers';
 
 import {chooseMove} from './bot.js';
 import {IllegalAction} from './errors.js';
-import {Game} from './game.js';
+import {Game, ROUND_OVER} from './game.js';
 import {playerKey} from './player.js';
 
 const MAX_NAME_LENGTH = 20;
@@ -15,12 +15,15 @@ const DAY = 24 * 60 * 60 * SECOND;
  * One game, from its lobby to its end, and everyone connected to it.
  *
  * Browsers hold a WebSocket open and send
- * {type: 'sit' | 'leave' | 'addBot' | 'removeBot' | 'start' | 'move' | 'next', ...}.
+ * {type: 'sit' | 'leave' | 'addBot' | 'removeBot' | 'start' | 'move' | 'ready' | 'next', ...}.
  * After every change, each one is sent {type: 'state', ...} with only what that player may know.
  * They can also be sent {type: 'error', message}, or {type: 'expired'} when the game is deleted.
  *
  * A bot's seat has {bot: true} and no key. Bots move from the alarm, so that people can follow the play
  * and so that a restart doesn't lose their turn.
+ *
+ * After a round, the next dealer deals once everyone is ready or a countdown ends. room.deal has who has
+ * said that they're ready and when the countdown ends, or is null at other times.
  *
  * Messages are handled one at a time. Storage is synchronous, so as long as nothing here awaits
  * between loading the room and saving it, simultaneous moves can't overwrite each other.
@@ -34,6 +37,7 @@ export class GameRoom extends DurableObject {
     this.silentMs = env.SILENT_MS ?? 90 * SECOND;
     this.expireMs = env.EXPIRE_MS ?? 30 * DAY;
     this.botMs = env.BOT_MS ?? 1.2 * SECOND;
+    this.readyMs = env.READY_MS ?? 10 * SECOND;
     // Answers pings without waking the game up, and notes when each connection last sent one
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -95,7 +99,7 @@ export class GameRoom extends DurableObject {
     this.#disconnected(socket);
   }
 
-  /** Runs when it's a bot's turn, when someone may have gone away, or when the game has been unused for long enough. */
+  /** Runs when it's a bot's turn, when the countdown to the next deal ends, when someone may have gone away, or when the game has been unused for long enough. */
   async alarm() {
     const room = this.#load();
     if (!room) return;
@@ -127,12 +131,18 @@ export class GameRoom extends DurableObject {
         const seat = seatOf(room, key);
         return changeGame(room, game => game.applyAction(seat, message.action, message.value));
       }
+      case 'ready': {
+        const seat = seatOf(room, key);
+        if (!room.deal) throw new IllegalAction("The round isn't over!");
+        room.deal.ready[seat] = true;
+        return;
+      }
       case 'next': {
         const seat = seatOf(room, key);
         return changeGame(room, game => {
           game.startNextRound();
-          // Bots don't deal by themselves, so that people have time to see the result. Anyone can go on then
-          if (seat !== game.dealer && !room.players[game.dealer].bot) throw new IllegalAction("It's not your turn to deal!");
+          if (seat !== game.dealer) throw new IllegalAction("It's not your turn to deal!");
+          if (!canDeal(room, seat)) throw new IllegalAction('Not everyone is ready yet!');
         });
       }
       default:
@@ -206,12 +216,28 @@ export class GameRoom extends DurableObject {
 
   #save(room, {used = true} = {}) {
     if (used) room.usedAt = Date.now();
+    this.#updateDeal(room);
     this.#scheduleBot(room);
     this.ctx.storage.kv.put('room', room);
     const times = room.players.filter(player => player && !player.bot).map(player => this.#awayAt(player)).filter(time => time > Date.now());
     if (room.botAt) times.push(room.botAt);
+    if (room.deal && room.deal.endsAt > Date.now()) times.push(room.deal.endsAt);
     // This isn't awaited, but replies are held back until it has been stored
     this.ctx.storage.setAlarm(Math.min(...times, room.usedAt + this.expireMs));
+  }
+
+  /** Starts the countdown when a round ends, and deals for a bot as soon as it can. */
+  #updateDeal(room) {
+    const game = room.game && Game.load(room.game);
+    if (game?.phase !== ROUND_OVER) {
+      room.deal = null;
+      return;
+    }
+    room.deal ??= {ready: [false, false, false, false], endsAt: Date.now() + this.readyMs};
+    const dealer = game.nextDealer();
+    if (!room.players[dealer].bot || !canDeal(room, dealer)) return;
+    changeGame(room, game => game.startNextRound());
+    room.deal = null;
   }
 
   /** Decides when the next bot moves, keeping the time if a bot is already about to. */
@@ -246,6 +272,12 @@ export class GameRoom extends DurableObject {
   #broadcast(room) {
     const seats = room.players.map(player => player && {name: player.name, away: this.#isAway(player), bot: player.bot === true});
     const game = room.game && Game.load(room.game);
+    // The time that is left is sent, not when it ends, since the browser's clock can be wrong
+    const deal = room.deal && {
+      ready: room.players.map((player, seat) => isReady(room, seat)),
+      allowed: canDeal(room, game.nextDealer()),
+      ms_left: Math.max(0, room.deal.endsAt - Date.now()),
+    };
     for (const socket of this.ctx.getWebSockets()) {
       const {key} = socket.deserializeAttachment() ?? {};
       const seat = room.players.findIndex(player => player?.key === key);
@@ -255,6 +287,7 @@ export class GameRoom extends DurableObject {
         you: seat === -1 ? null : seat,
         seats,
         game: game && seat !== -1 ? game.viewFor(seat) : null,
+        deal: seat !== -1 ? deal : null,
       });
     }
   }
@@ -305,6 +338,17 @@ function seatOf(room, key) {
 function fillSeat(room, seat, player) {
   room.players[seat] = player;
   if (room.game) room.game.names[seat] = player.name;
+  if (room.deal) room.deal.ready[seat] = false;
+}
+
+/** Whether a player is ready for the next deal. Bots always are. */
+function isReady(room, seat) {
+  return room.players[seat].bot === true || room.deal.ready[seat];
+}
+
+/** Whether the next dealer can deal, because everyone else is ready or the countdown has ended. */
+function canDeal(room, dealer) {
+  return Date.now() >= room.deal.endsAt || room.players.every((player, seat) => seat === dealer || isReady(room, seat));
 }
 
 /** The seat of a bot that can move now, or undefined. */

@@ -251,8 +251,16 @@ withServer('playing', {}, context => {
       if (round === 0) {
         assert.equal(browsers[3].state.game.next_dealer, 1);
         assert.equal(await browsers[3].send({type: 'next'}), "It's not your turn to deal!");
+        // The dealer has to wait until all the others are ready
+        for (const seat of [0, 2, 3]) {
+          assert.equal(await browsers[1].send({type: 'next'}), 'Not everyone is ready yet!');
+          assert.equal(await browsers[seat].send({type: 'ready'}), null);
+        }
+        await everyone(browsers, state => state.deal.allowed);
+        assert.deepEqual(browsers[1].state.deal.ready, [true, false, true, true]);
         assert.equal(await browsers[1].send({type: 'next'}), null);
-        assert.equal(await browsers[1].send({type: 'next'}), "The round isn't over!");
+        for (const type of ['next', 'ready']) assert.equal(await browsers[1].send({type}), "The round isn't over!");
+        assert.equal(browsers[1].state.deal, null);
         await everyone(browsers, state => state.game.phase === 'bidding' && state.game.dealer === 1);
       }
     }
@@ -382,6 +390,41 @@ withServer('expiry', {EXPIRE_MS: 400}, context => {
   });
 });
 
+withServer('countdown to the next deal', {READY_MS: 600}, context => {
+  /** Plays a round that ends at once, since both opponents fold. Player 1 deals next. */
+  async function finishedRound() {
+    const {browsers} = await startedGame(context);
+    for (const [seat, action, value] of [
+      [1, 'bidding', '4'], [2, 'bidding', 'pass'], [3, 'bidding', 'pass'], [0, 'bidding', 'pass'],
+      [1, 'trump', 'h'], [0, 'going_along', 'n'], [2, 'going_along', 'n'],
+    ]) assert.equal(await browsers[seat].send({type: 'move', action, value}), null);
+    await everyone(browsers, state => state.game.phase === 'round_over');
+    return browsers;
+  }
+
+  test('the dealer can deal when it ends, but still has to', async () => {
+    const browsers = await finishedRound();
+    const [ann, bob] = browsers;
+    assert.ok(ann.state.deal.ms_left > 0 && ann.state.deal.ms_left <= 600);
+    assert.equal(await bob.send({type: 'next'}), 'Not everyone is ready yet!');
+    await everyone(browsers, state => state.deal.allowed);
+    assert.deepEqual([bob.state.deal.ready, bob.state.deal.ms_left], [[false, false, false, false], 0]);
+    await sleep(100);
+    assert.equal(bob.state.game.phase, 'round_over');
+    assert.equal(await bob.send({type: 'next'}), null);
+    await everyone(browsers, state => state.game.phase === 'bidding' && state.deal === null);
+  });
+
+  test('a bot deals when it ends', async () => {
+    const [ann, bob, cy] = await finishedRound();
+    await bob.send({type: 'leave'});
+    await ann.until(() => away(ann.state)[1]);
+    assert.equal(await ann.send({type: 'addBot', seat: 1}), null);
+    assert.deepEqual([ann.state.game.phase, ann.state.deal.ready], ['round_over', [false, true, false, false]]);
+    await everyone([ann, cy], state => state.game.phase === 'bidding' && state.game.dealer === 1);
+  });
+});
+
 withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
   const bots = state => state.seats.map(seat => seat?.bot ?? null);
 
@@ -421,7 +464,8 @@ withServer('bots', {BOT_MS: 5, CLOSED_MS: 150}, context => {
     // A bot deals next, but waits for a person to be ready
     await sleep(50);
     assert.equal(ann.state.game.phase, 'round_over');
-    assert.equal(await ann.send({type: 'next'}), null);
+    assert.equal(await ann.send({type: 'next'}), "It's not your turn to deal!");
+    assert.equal(await ann.send({type: 'ready'}), null);
     await ann.until(() => ann.state.game.waiting_on.includes(0));
   });
 
