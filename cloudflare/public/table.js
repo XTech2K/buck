@@ -100,6 +100,58 @@ function drawScores(game) {
   document.getElementById('contract').textContent = [bid, trump].filter(Boolean).join('. ');
 }
 
+/** What was bid in a finished round, and how it went. */
+function resultNode(game, {bidder, bid, trump, folded, made}) {
+  const node = el('td', '', `${game.names[bidder]}: ${bidName(bid)}`);
+  if (trump) {
+    const pip = el('span', 'hd'.includes(trump) ? 'red' : '', SUITS[trump][0]);
+    pip.setAttribute('role', 'img');
+    pip.setAttribute('aria-label', SUITS[trump][1]);
+    node.append('\u00A0', pip);
+  }
+  node.append(el('small', made ? '' : 'missed', folded ? 'Others folded' : made ? 'Made' : 'Missed'));
+  return node;
+}
+
+/** Every finished round, newest first, with each team's points and its total after that round. */
+function drawHistory(game) {
+  const body = document.getElementById('history-body');
+  if (game.history.length === 0) {
+    body.replaceChildren(el('p', '', 'No rounds have been finished yet.'));
+    return;
+  }
+  const teams = [game.player % 2, 1 - game.player % 2];
+  const table = el('table');
+  const head = el('tr');
+  head.append(...['Round', 'Bid', ...teams.map(team => teamNames(game, team))].map(text => {
+    const cell = el('th', '', text);
+    cell.scope = 'col';
+    return cell;
+  }));
+  const rows = game.history.map((round, i) => {
+    const row = el('tr');
+    const number = el('th', '', i + 1);
+    number.scope = 'row';
+    row.append(number, resultNode(game, round), ...teams.map(team => {
+      const cell = el('td');
+      cell.append(el('strong', '', round.scores[team]), ' ', el('small', '', signed(round.points[team])));
+      return cell;
+    }));
+    return row;
+  });
+  const thead = el('thead');
+  thead.append(head);
+  const tbody = el('tbody');
+  tbody.append(...rows.reverse());
+  table.append(thead, tbody);
+  body.replaceChildren(table);
+  // Games from before the history was added are missing their first rounds
+  const [first] = game.history;
+  if (first.scores.some((score, team) => score !== first.points[team])) {
+    body.prepend(el('p', '', "This game's earlier rounds weren't recorded, so the count starts after them."));
+  }
+}
+
 /** A button that adds or removes a bot. It isn't a submit button, since it can be inside the seating form. */
 export function botButton(send, type, seat, text, label) {
   const button = el('button', 'quiet', text);
@@ -325,6 +377,7 @@ function drawActions(game, deal, send) {
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
 export function drawGame({game, seats, deal}, send) {
   drawScores(game);
+  drawHistory(game);
   drawTable(game, seats, send);
   drawActions(game, deal, send);
   drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));

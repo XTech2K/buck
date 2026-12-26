@@ -25,6 +25,7 @@ export class Game {
   constructor(names) {
     this.names = names;
     this.scores = [0, 0];
+    this.history = []; // The result of every finished round, oldest first
     this.dealer = null;
     this.#resetRound();
   }
@@ -66,6 +67,7 @@ export class Game {
       taken: this.taken,
       scores: this.scores,
       round_points: this.round_points,
+      history: this.history,
       made_bid: roundOver ? this.madeBid() : null,
       winning_team: this.phase === GAME_OVER ? this.winningTeam() : null,
     };
@@ -274,6 +276,15 @@ export class Game {
     // Going along and then taking nothing costs as much as missing the bid
     if (!this.folded) this.round_points[others] = this.taken[others] || penalty;
     this.scores = this.scores.map((score, team) => score + this.round_points[team]);
+    this.history.push({
+      bidder: this.highest_bidder,
+      bid: this.winningBid(),
+      trump: this.trump,
+      folded: this.folded,
+      made: this.madeBid(),
+      points: [...this.round_points],
+      scores: [...this.scores],
+    });
     this.phase = this.winningTeam() === null ? ROUND_OVER : GAME_OVER;
   }
 }

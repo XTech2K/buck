@@ -17,6 +17,8 @@ let leaving = false;
 
 function show(section) {
   for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
+  // The history belongs to a game that this player is no longer in
+  if (section !== 'game') byId('history').close();
 }
 
 function showError(text) {
@@ -172,9 +174,12 @@ byId('leave').addEventListener('click', () => {
 
 const rules = byId('rules');
 for (const button of document.querySelectorAll('.open-rules')) button.addEventListener('click', () => rules.showModal());
-byId('close-rules').addEventListener('click', () => rules.close());
-// The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
-rules.addEventListener('click', event => { if (event.target === rules) rules.close(); });
+byId('open-history').addEventListener('click', () => byId('history').showModal());
+for (const popup of document.querySelectorAll('.popup')) {
+  popup.querySelector('.close').addEventListener('click', () => popup.close());
+  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
+  popup.addEventListener('click', event => { if (event.target === popup) popup.close(); });
+}
 
 if (code) {
   for (const element of document.querySelectorAll('.code')) element.textContent = code;
