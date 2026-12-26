@@ -4,18 +4,18 @@
 import * as bids from './bid.js';
 import {DECK, SUITS, evalCard, trueSuit} from './deck.js';
 
-// How many tricks a bot needs to expect from its own hand for each bid. These come from simulating
-// thousands of rounds, and leave room for the partner's tricks. They're the points where the bid
-// is made often enough to be worth the risk. Trump bids of 5 and 6 aren't listed, since bots that made them
-// didn't win any more often.
-const BID_TRICKS = {3: 1.5, 4: 2.3};
+// How many tricks a bot needs to expect from its own hand for each bid, leaving room for the partner's.
+// These are about where bidding starts to score better than passing, from simulating the same deals both
+// ways. A bid of 3 isn't listed, since only the first player can make it, and they do so instead of passing.
+// Trump bids of 5 and 6 aren't either, since bots that made them didn't win any more often.
+const BID_TRICKS = {4: 2.8};
+const HIGH_LOW_TRICKS = {4: 3.5, 5: 4.2, 6: 5.2};
 // Bids of 12 and up need every trick, so they go by the chance of that instead. A single weakness, such
 // as a left jack that an opponent may have protected, matters far more there than the tricks in total.
 const SWEEP_CHANCE = {12: 0.5, 24: 0.7, 48: 0.7};
 const SWEEP_DEALS = 200;
 // Hands that expect fewer tricks than this have next to no chance, so working it out would waste time
 const SWEEP_TRICKS = 3;
-const HIGH_LOW_TRICKS = {4: 3, 5: 4.2, 6: 5.2};
 // How many tricks a bot needs to expect before it goes along. Against 4, 5 and 6 the simulations did
 // better by always going along, since two opponents nearly always take a trick between them
 // Against 12 and up this goes along a little more often than pays off, or people could win by bluffing

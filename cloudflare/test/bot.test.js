@@ -37,7 +37,13 @@ describe('bidding', () => {
     assert.equal(bid('jd ah kh qh as ac', TRUMP_ONLY), '4');
     assert.equal(bid('jd ah kh qh th 9h', TRUMP_ONLY), '4');
     // The left jack is often protected, and the partner can only replace one of the weak cards
-    assert.equal(bid('jh ah 9h as tc td', TRUMP_ONLY), '4');
+    assert.equal(bid('jh ah 9h as tc td', TRUMP_ONLY), '3');
+  });
+
+  test('a hand that is only worth passing bids 3 when it goes first', () => {
+    const hand = 'jh ah 9h kc tc td';
+    assert.equal(bid(hand, ALL), '3');
+    assert.equal(bid(hand, ['pass', ...ALL.slice(1)]), 'pass');
   });
 
   test('a hand that needs its partner bids 12, and one that does not bids 24', () => {
