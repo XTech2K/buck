@@ -260,8 +260,11 @@ for (const button of document.querySelectorAll('.open-rules')) button.addEventLi
 byId('open-history').addEventListener('click', () => byId('history').showModal());
 for (const popup of document.querySelectorAll('.popup')) {
   popup.querySelector('.close').addEventListener('click', () => popup.close());
-  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it
-  popup.addEventListener('click', event => { if (event.target === popup) popup.close(); });
+  // The contents fill the dialog, so a click on the dialog itself is on the backdrop around it. Selecting
+  // text and letting go out there also counts as a click, so check that the press started there too
+  let pressedOutside = false;
+  popup.addEventListener('pointerdown', event => { pressedOutside = event.target === popup; });
+  popup.addEventListener('click', event => { if (event.target === popup && pressedOutside) popup.close(); });
 }
 
 if (code) {

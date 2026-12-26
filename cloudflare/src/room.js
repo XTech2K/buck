@@ -211,7 +211,9 @@ export class GameRoom extends DurableObject {
     if (seat !== 0) throw new IllegalAction('Only the player in seat 1 can name the teams!');
     if (team !== 0 && team !== 1) throw new IllegalAction('Please choose a team!');
     const teamNames = room.teamNames ?? [null, null];
-    const chosen = typeof name === 'string' && name.trim() === '' ? null : cleanName(name);
+    let chosen = typeof name === 'string' && name.trim() === '' ? null : cleanName(name);
+    // The pop-up starts with the usual name in it, so saving that isn't choosing a name
+    if (chosen === TEAMS[team]) chosen = null;
     const other = teamNames[1 - team] ?? TEAMS[1 - team];
     if ((chosen ?? TEAMS[team]).toLowerCase() === other.toLowerCase()) {
       throw new IllegalAction(`The other team is already called ${other}!`);

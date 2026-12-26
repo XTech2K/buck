@@ -80,6 +80,16 @@ test('going along depends on the bid', () => {
 describe('exchanging on a 12', () => {
   const give = (hand, bidder) => choose({phase: 'exchange', winning_bid: '12', hand: hand.split(' '), highest_bidder: bidder});
 
+  test('the bidder gives a lone king before one that can follow their ace', () => {
+    for (const hand of ['as ks ah jh kc jd', 'jd kc jh ah ks as']) {
+      assert.equal(give(hand, 1), 'kc');
+      assert.ok(sweepChance(hand.split(' '), 'h', true) > 0.9);
+    }
+    // A weaker card still goes first
+    assert.equal(give('as ks ah jh qc jd', 1), 'qc');
+    assert.equal(give('as qs ah jh kc jd', 1), 'qs');
+  });
+
   test('the partner gives a trump jack, then another ace, then the best trump', () => {
     assert.equal(give('jd jh ah as 9c tc', 3), 'jh');
     assert.equal(give('jd ah as kh 9c tc', 3), 'jd');

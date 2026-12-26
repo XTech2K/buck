@@ -214,11 +214,16 @@ withServer('lobby', {}, context => {
     for (const [team, name] of [[0, 'the loons'], [0, 'x'.repeat(21)], [0, null], [0, undefined], [2, 'Bobcats'], ['0', 'Bobcats'], [undefined, 'Bobcats']]) {
       assert.ok(await ann.send({type: 'renameTeam', team, name}), `${name} for ${team}`);
     }
+    // Saving the usual name isn't choosing one
+    assert.equal(await ann.send({type: 'renameTeam', team: 0, name: 'Team A'}), null);
+    assert.equal(await ann.send({type: 'renameTeam', team: 1, name: 'Team B'}), null);
+    assert.deepEqual(ann.state.teams, ['Team A', 'Team B']);
     // Blank goes back to the usual name, unless the other team has taken it
     assert.equal(await ann.send({type: 'renameTeam', team: 0, name: 'Walleyes'}), null);
     assert.equal(await ann.send({type: 'renameTeam', team: 1, name: 'Team A'}), null);
     assert.equal(await ann.send({type: 'renameTeam', team: 0, name: ''}), 'The other team is already called Team A!');
     assert.equal(await ann.send({type: 'renameTeam', team: 1, name: ' '}), null);
+    assert.equal(await ann.send({type: 'renameTeam', team: 1, name: 'Team B'}), null);
     assert.deepEqual(ann.state.teams, ['Walleyes', 'Team B']);
 
     assert.equal(await ann.send({type: 'addBot', seat: 3}), null);

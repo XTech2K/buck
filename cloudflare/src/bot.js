@@ -120,7 +120,9 @@ function chooseGoingAlong({hand, trump, winning_bid}) {
 /** On a bid of 12, the bidder gives away their worst card, and their partner gives their most useful one. */
 function chooseExchange({moves, player, highest_bidder, trump}) {
   const value = card => strength(card, {trump, modifier: null});
-  if (player === highest_bidder) return lowest(moves, value);
+  // Between equally weak cards, keep one that can follow the ace of its suit
+  const followsAce = card => trueSuit(card, trump) !== trump && moves.includes('a' + card[1]);
+  if (player === highest_bidder) return lowest(moves, card => value(card) + (followsAce(card) ? 0.5 : 0));
   // The trump jacks come first, then an ace of another suit, and then the best trump
   return highest(moves, card => {
     if (value(card) >= 13) return 100 + value(card);
