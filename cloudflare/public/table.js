@@ -1,6 +1,8 @@
 // Draws the card table from what the server says this player can see. The server decides what is
 // allowed: 'moves' lists every legal move for this player.
 
+import {drawHand} from './hand.js';
+
 const RANKS = {9: ['9', 'Nine'], t: ['10', 'Ten'], j: ['J', 'Jack'], q: ['Q', 'Queen'], k: ['K', 'King'], a: ['A', 'Ace']};
 const SUITS = {
   s: ['\u2660\uFE0E', 'spades'], h: ['\u2665\uFE0E', 'hearts'],
@@ -178,25 +180,12 @@ function drawActions(game, send) {
   document.getElementById('actions').replaceChildren(...buttons);
 }
 
-function drawHand(game, send) {
-  const choosing = ['playing', 'exchange'].includes(game.phase) && game.moves.length > 0;
-  const hand = document.getElementById('hand');
-  hand.classList.toggle('idle', !choosing);
-  hand.replaceChildren(...game.hand.map(card => {
-    const node = cardNode(card, 'button');
-    node.dataset.value = card;
-    node.disabled = !choosing || !game.moves.includes(card);
-    node.addEventListener('click', () => send({type: 'move', action: game.phase, value: card}));
-    return node;
-  }));
-}
-
 /** Draws a game that this player has a seat in. send is called with the message for each move. */
 export function drawGame({game, seats}, send) {
   drawScores(game);
   drawTable(game, seats, send);
   drawActions(game, send);
-  drawHand(game, send);
+  drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
   // Only changes to the text are read out by screen readers
   const line = document.getElementById('status');
   const text = describe(game);

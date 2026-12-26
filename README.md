@@ -25,7 +25,7 @@ Games in progress are kept, and players reconnect by themselves.
 
 ## Where things are
 Everything is in the `cloudflare` folder:
-- `public/` has the page that players see. `app.js` chooses what to show, `table.js` draws the card table, and `connection.js` keeps the page connected to the game.
+- `public/` has the page that players see. `app.js` chooses what to show, `table.js` draws the card table, `hand.js` lets players arrange their hand, and `connection.js` keeps the page connected to the game.
 - `src/worker.js` creates and finds games.
 - `src/room.js` runs one game: its seats, moves and connections. It describes the messages that browsers send and receive.
 - `src/game.js`, `src/bid.js` and `src/deck.js` are the rules.
