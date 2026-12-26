@@ -46,6 +46,7 @@ function receive(message) {
   if (message.type === 'error') {
     // Someone else dealing first isn't a mistake
     if (lastSent !== 'next') showError(message.message);
+    leaving = false;
     return;
   }
   if (leaving) return location.assign('/');
@@ -185,6 +186,8 @@ if (code) {
       } else if (errorLine.dataset.offline) {
         showError('');
       }
+      // Reconnecting takes the seat back, so ask to leave again
+      if (online && leaving) send({type: 'leave'});
     },
     onMissing() {
       // Otherwise reloading would bring back the same error

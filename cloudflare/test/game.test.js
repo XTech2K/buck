@@ -195,7 +195,7 @@ describe('rounds', () => {
       for (const answers of ['nn', 'ny', 'yn', 'yy']) {
         const game = makeGame();
         takeBids(game, ['3', '4', 'pass', 'pass']);
-        game.applyAction(2, TRUMP, 'spades');
+        game.applyAction(2, TRUMP, 's');
         assert.deepEqual(game.waitingOn(), [3, 1]);
         game.applyAction(order[0], GOING_ALONG, answers[0]);
         assert.deepEqual(game.waitingOn(), [order[1]]);
@@ -238,6 +238,16 @@ describe('rounds', () => {
     assert.equal(start(makeGame(), only('24')).phase, PLAYING);
   });
 
+  test('a finished trick shows until the next lead', () => {
+    const game = start(makeGame(), only('3'));
+    assert.equal(game.showingLastTrick(), false);
+    for (const expected of [false, false, false, true, false]) {
+      const [player] = game.waitingOn();
+      game.applyAction(player, PLAYING, game.legalMoves(player)[0]);
+      assert.equal(game.showingLastTrick(), expected);
+    }
+  });
+
   test('the end of rounds and games', () => {
     const game = start(makeGame(), only('4'), {along: 'n'});
     assert.deepEqual([game.phase, game.waitingOn()], [ROUND_OVER, []]);
@@ -262,7 +272,7 @@ describe('turns', () => {
     for (const junk of [undefined, null, 3, ['3'], {}, '']) assertRejected(game, 1, BIDDING, junk);
     for (const player of [undefined, null, '1', 7]) assertRejected(game, player, BIDDING, '3');
     takeBids(game, only('12'));
-    assertRejected(game, 1, TRUMP, 'x');
+    for (const junk of ['x', 'hearts']) assertRejected(game, 1, TRUMP, junk);
     assertRejected(game, 2, TRUMP, 'h');
     game.applyAction(1, TRUMP, 'h');
     assertRejected(game, 1, GOING_ALONG, 'y');

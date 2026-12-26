@@ -27,7 +27,7 @@ const highest = (items, score) => lowest(items, item => -score(item));
 const strength = (card, {trump, modifier}) => evalCard(card, trump, trueSuit(card, trump), modifier);
 
 /** Roughly how many tricks a hand will take. trump is null for high and low bids. */
-export function expectedTricks(hand, {trump, modifier}) {
+function expectedTricks(hand, {trump, modifier}) {
   const contract = {trump, modifier};
   return total(SUITS.map(suit => {
     const strengths = hand.filter(card => trueSuit(card, trump) === suit).map(card => strength(card, contract)).sort((a, b) => b - a);

@@ -171,7 +171,7 @@ withServer('lobby', {}, context => {
 
   test('names and seats', async () => {
     const {browsers: [ann, bob]} = await lobby(context, 1);
-    for (const [name, seat] of [['', 1], ['  ', 1], ['x'.repeat(21), 1], ['a\u202eb', 1], [null, 1], ['ann', 1], ['Bob', 0], ['Bob', 4], ['Bob', '1'], ['Bob', undefined]]) {
+    for (const [name, seat] of [['', 1], ['  ', 1], ['x'.repeat(21), 1], ['a\u202eb', 1], [null, 1], ['ann', 1], ['ole (BOT)', 1], ['Bob', 0], ['Bob', 4], ['Bob', '1'], ['Bob', undefined]]) {
       assert.ok(await bob.send({type: 'sit', name, seat}), `${name} in ${seat}`);
     }
     assert.equal(await bob.send({type: 'sit', name: 'Bob', seat: 1}), null);

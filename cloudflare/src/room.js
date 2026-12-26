@@ -138,7 +138,7 @@ export class GameRoom extends DurableObject {
   /** Takes a seat that is empty, a bot's, or whose player is away. In the lobby, this also moves a player. */
   #sit(room, key, {name, seat}) {
     name = cleanName(name);
-    if (![0, 1, 2, 3].includes(seat)) throw new IllegalAction('Please choose a seat!');
+    if (!isSeat(seat)) throw new IllegalAction('Please choose a seat!');
     const current = room.players.findIndex(player => player?.key === key);
     const holder = room.players[seat];
     if (room.game && current !== -1) throw new IllegalAction('You already have a seat in this game!');
@@ -155,7 +155,7 @@ export class GameRoom extends DurableObject {
   /** Puts a bot in a seat that is empty or whose player is away. Only someone in the game can do this. */
   #addBot(room, key, {seat}) {
     seatOf(room, key);
-    if (![0, 1, 2, 3].includes(seat)) throw new IllegalAction('Please choose a seat!');
+    if (!isSeat(seat)) throw new IllegalAction('Please choose a seat!');
     const holder = room.players[seat];
     if (holder && (holder.bot || holder.key === key || !this.#isAway(holder))) throw new IllegalAction('That seat is taken!');
     const taken = room.players.map(player => player?.name.toLowerCase());
@@ -167,7 +167,7 @@ export class GameRoom extends DurableObject {
   #removeBot(room, key, {seat}) {
     seatOf(room, key);
     if (room.game) throw new IllegalAction('The game has already started!');
-    if (![0, 1, 2, 3].includes(seat) || !room.players[seat]?.bot) throw new IllegalAction("There isn't a bot in that seat!");
+    if (!isSeat(seat) || !room.players[seat]?.bot) throw new IllegalAction("There isn't a bot in that seat!");
     room.players[seat] = null;
   }
 
@@ -217,9 +217,7 @@ export class GameRoom extends DurableObject {
       return;
     }
     // A finished trick stays on the table until the next card, so leave longer to look at it
-    const played = game.playedCards().length;
-    const trickDone = played > 0 && game.viewFor(0).trick?.every(card => card === null);
-    room.botAt ??= Date.now() + this.botMs * (trickDone ? 2 : 1);
+    room.botAt ??= Date.now() + this.botMs * (game.showingLastTrick() ? 2 : 1);
   }
 
   #sockets(key) {
@@ -285,8 +283,12 @@ function cleanName(name) {
   if (clean === '' || [...clean].length > MAX_NAME_LENGTH || /\p{C}/u.test(clean)) {
     throw new IllegalAction(`Please enter a name of up to ${MAX_NAME_LENGTH} characters!`);
   }
+  // Otherwise there might be no name left for a bot
+  if (BOT_NAMES.some(bot => bot.toLowerCase() === clean.toLowerCase())) throw new IllegalAction('That name is only for bots!');
   return clean;
 }
+
+const isSeat = seat => [0, 1, 2, 3].includes(seat);
 
 function seatOf(room, key) {
   const seat = room.players.findIndex(player => player?.key === key);

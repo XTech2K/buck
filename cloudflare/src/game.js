@@ -75,6 +75,11 @@ export class Game {
     return this.tricks.flat().filter(card => card !== null);
   }
 
+  /** Whether a finished trick is still on the table, since nobody has led the next one. */
+  showingLastTrick() {
+    return sum(this.taken) > 0 && !this.#currentTrick()?.some(card => card !== null);
+  }
+
   winningBid() {
     return this.highest_bidder === null ? null : this.bids[this.highest_bidder];
   }
@@ -120,12 +125,11 @@ export class Game {
    * Applies one player's move. The action must name the current phase, and cards are given by name
    * (such as 'jh'). Throws IllegalAction, leaving the game unchanged, if it isn't allowed.
    */
-  applyAction(player, action, value) {
+  applyAction(player, action, move) {
     if (this.phase === ROUND_OVER || this.phase === GAME_OVER) throw new IllegalAction('The round is over!');
     if (action !== this.phase) throw new IllegalAction("That can't be done right now!");
     if (!this.waitingOn().includes(player)) throw new IllegalAction("It's not your turn!");
-    if (typeof value !== 'string') throw new IllegalAction('Invalid move!');
-    const move = value.trim().toLowerCase();
+    if (typeof move !== 'string') throw new IllegalAction('Invalid move!');
     switch (this.phase) {
       case BIDDING: return this.#bid(player, move);
       case TRUMP: return this.#chooseTrump(move);
