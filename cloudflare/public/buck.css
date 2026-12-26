@@ -53,8 +53,19 @@ input {
 .error:empty { display: none; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2rem; }
 .code { letter-spacing: .12em; color: var(--lamp); }
-.seats { list-style: none; margin: 0 0 1rem; padding: 0; max-width: 32rem; }
-.seats li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; border-bottom: 1px solid var(--shallow); }
+.teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.team { min-width: 0; padding: .75rem 1rem .25rem; background: var(--deep); border-radius: .75rem; }
+.team h2 { margin: 0; }
+.team h2 small { margin-left: .4rem; color: var(--lamp); font-weight: 400; }
+.seats { list-style: none; margin: 0; padding: 0; }
+.seats li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; padding: .5rem 0; }
+.seats li + li { border-top: 1px solid var(--shallow); }
+.seats button { flex: none; }
+.seats .who { min-width: 0; }
+.seats .who > * { display: block; }
+.seats .name { overflow-wrap: anywhere; font-weight: 600; }
+.seats .empty { color: var(--mist); font-weight: 400; }
+.seats .you .name { color: var(--lamp); }
 .seats small, .note { color: var(--mist); }
 .row { display: flex; flex-wrap: wrap; gap: .6rem; }
 

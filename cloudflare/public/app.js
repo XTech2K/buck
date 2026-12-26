@@ -74,7 +74,7 @@ function drawSeating() {
   const open = seats.some(seat => seat?.away);
   if (!started) {
     byId('seating-help').textContent = 'Share this code or the page link with the other players. '
-      + 'Partners sit across from each other: seats 1 and 3, and seats 2 and 4.';
+      + 'Choose a seat on the same team as your partner. Partners sit across from each other, and turns go in seat order.';
     byId('seating-note').textContent = full ? '' : 'The game can start once all four seats are taken.';
   } else {
     byId('seating-help').textContent = open
@@ -87,21 +87,36 @@ function drawSeating() {
   byId('start').disabled = !full;
   byId('to-lobby').hidden = you !== null;
 
-  byId('seats').replaceChildren(...seats.map((player, seat) => {
-    const row = el('li');
-    const label = el('span', '', `${seat + 1}. `);
-    if (player) label.append(player.name + (seat === you ? ' (you) ' : ' '));
-    if (!player || player.away) label.append(el('small', '', player ? 'Away' : 'Empty'));
-    row.append(label);
-    if ((!player || player.away) && seat !== you) {
-      const button = el('button', 'quiet', started ? 'Take over' : 'Sit here');
-      button.dataset.value = `seat-${seat}`;
-      button.value = seat;
-      button.setAttribute('aria-label', started ? `Take over for ${player.name}` : `Sit in seat ${seat + 1}`);
-      row.append(button);
-    }
-    return row;
+  byId('teams').replaceChildren(...['Team A', 'Team B'].map((name, team) => {
+    const node = el('section', 'team');
+    const heading = el('h2', '', name);
+    heading.id = `team-${team}`;
+    if (you !== null && you % 2 === team) heading.append(' ', el('small', '', 'Your team'));
+    const list = el('ul', 'seats');
+    list.setAttribute('aria-labelledby', heading.id);
+    list.append(...[team, team + 2].map(seat => seatRow(seat, name)));
+    node.append(heading, list);
+    return node;
   }));
+}
+
+function seatRow(seat, team) {
+  const {started, you, seats} = state;
+  const player = seats[seat];
+  const row = el('li', seat === you ? 'you' : '');
+  const label = el('div', 'who');
+  label.append(el('small', '', `Seat ${seat + 1}`));
+  label.append(el('span', player ? 'name' : 'name empty', player ? player.name + (seat === you ? ' (you)' : '') : 'Empty'));
+  if (player?.away) label.append(el('small', '', 'Away'));
+  row.append(label);
+  if ((!player || player.away) && seat !== you) {
+    const button = el('button', 'quiet', started ? 'Take over' : 'Sit here');
+    button.dataset.value = `seat-${seat}`;
+    button.value = seat;
+    button.setAttribute('aria-label', (started ? `Take over for ${player.name}, seat ${seat + 1}` : `Sit here, seat ${seat + 1}`) + `, ${team}`);
+    row.append(button);
+  }
+  return row;
 }
 
 byId('create').addEventListener('submit', async event => {
