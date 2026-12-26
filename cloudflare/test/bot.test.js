@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 
-import {chooseMove} from '../src/bot.js';
+import {chooseMove, sweepChance} from '../src/bot.js';
 import {GAME_OVER, Game, ROUND_OVER} from '../src/game.js';
 
 const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
@@ -29,6 +29,29 @@ describe('bidding', () => {
 
   test('a hand with one weakness bids 12 instead of 5', () => {
     assert.equal(bid('jh ah kh as ac tc', ALL), '12');
+  });
+
+  test('a likely loser does not bid 12 or 24', () => {
+    const TRUMP_ONLY = ['3', '4', '5', '6', '12', '24'];
+    // An opponent often has the right jack, which always takes a trick
+    assert.equal(bid('jd ah kh qh as ac', TRUMP_ONLY), '4');
+    assert.equal(bid('jd ah kh qh th 9h', TRUMP_ONLY), '4');
+    // The left jack is often protected, and the partner can only replace one of the weak cards
+    assert.equal(bid('jh ah 9h as tc td', TRUMP_ONLY), '4');
+  });
+
+  test('a hand that needs its partner bids 12, and one that does not bids 24', () => {
+    assert.equal(bid('jh ah kh 9h as tc', ALL), '12');
+    assert.equal(bid('jh jd ah kh as ks', ALL), '24');
+  });
+
+  test('the chance of taking every trick', () => {
+    const chance = (hand, exchanging) => sweepChance(hand.split(' '), 'h', exchanging);
+    assert.equal(chance('jh jd ah kh qh th', false), 1);
+    assert.equal(chance('jd ah kh qh th 9h', false) < 0.5, true);
+    // The partner may have the left jack to give
+    assert.ok(chance('jh ah kh 9h as tc', true) > chance('jh ah kh 9h as tc', false));
+    assert.equal(chance('jh ah kh qh as ks', true), chance('jh ah kh qh as ks', true));
   });
 
   test('hands of all aces or all nines go high or low', () => {
