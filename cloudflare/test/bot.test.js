@@ -67,13 +67,20 @@ test('a sure high or low bid beats a risky trump bid, but Lena only agrees for a
   const ALL = ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
   const bids = (hand, moves = ALL) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], name));
   assert.deepEqual(bids('ad ah ac as jh 9d'), ['4h', '12', '4h', '4h', '4h']);
-  assert.deepEqual(bids('ad kd ah ac as tc'), ['5h', '12', '5h', '5h', '5h']);
+  assert.deepEqual(bids('ad kd ah ac as jh'), ['5h', '12', '5h', '5h', '5h']);
   assert.deepEqual(bids('ad kd ah kh ac as'), ['6h', '6h', '6h', '6h', '6h']);
   assert.deepEqual(bids('9d td 9h th 9c 9s'), ['6l', '6l', '6l', '6l', '6l']);
   // A 24 that almost never fails is worth more
   assert.deepEqual(bids('ad ah ac as jh jd'), ['24', '24', '24', '24', '24']);
   // Once the sure bid is too low, the usual rules apply
   assert.deepEqual(bids('ad ah ac as jh 9d', ['pass', '4', '5l', '5h', '5']).slice(1), ['4', '4', '4', '4']);
+});
+
+test('Lena needs a trump jack to bid 12, unless that would win the game', () => {
+  const bid = scores => choose({phase: 'bidding', hand: 'ah kh qh as ks ac'.split(' '), moves: ['pass', '4', '5', '6', '12', '24'], scores}, [], 'Lena (bot)');
+  assert.equal(bid([0, 0]), '4');
+  // Player 1's team has the second score
+  assert.equal(bid([20, 40]), '12');
 });
 
 test('everyone bids 24 when it cannot fail', () => {
@@ -258,6 +265,14 @@ describe('playing', () => {
 
   test('on a low bid, low cards win', () => {
     assert.equal(choose({hand: ['9c', 'ac'], trick: ['tc', null, null, null], leader: 0, trump: null, winning_bid: '4l'}), '9c');
+  });
+
+  test('a bidder playing alone leads their highest trump, even if a better one is unseen', () => {
+    const lead = winning_bid => choose({hand: ['jd', 'ah', 'as', '9c'], winning_bid});
+    // Only the partner having the right jack can save the bid
+    assert.equal(lead('12'), 'jd');
+    assert.equal(lead('24'), 'jd');
+    assert.equal(lead('4'), 'as');
   });
 
   test('remembers which cards have been played', () => {

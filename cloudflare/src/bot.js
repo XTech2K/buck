@@ -22,11 +22,13 @@ const NORMAL_BIDS = {
 };
 // Bids more often than pays off. It goes by the tricks in total even for 12 and up, so it overlooks weaknesses.
 // It also passes up a sure high or low bid of 4 or 5 for a riskier one, but never a hand that's sure to take every trick.
+// With neither trump jack, its bids of 12 were made about 1 time in 7 in simulations, so it only tries that to win the game.
 const AGGRESSIVE_BIDS = {
   tricks: {4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5},
   highLowTricks: {4: 3, 5: 4.2, 6: 5.2},
   sweepChance: {},
   prefersSure: false,
+  needsJack: true,
 };
 // Only bids that were made over 90% of the time in simulations, even with both opponents going along. A trump bid of
 // 6 isn't listed, since good cards can hide a likely loser. High and low bids aren't either, so it only makes sure ones.
@@ -210,8 +212,10 @@ function chooseBid(view, thresholds, scoreSense) {
   const bold = boldness(view) * scoreSense;
   const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE);
   const tricks = (eitherCouldWin && thresholds.finalTricks) || thresholds.tricks;
+  const hasJack = hand.some(card => card[0] === 'j' && trueSuit(card, trump) === trump);
   const isGood = bid => {
     if (bid === 'pass') return false;
+    if (thresholds.needsJack && bids.value(bid) >= 12 && !hasJack && !winsGame(bid, view)) return false;
     const modifier = bids.modifier(bid);
     if (bid in thresholds.sweepChance) {
       return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS
@@ -296,6 +300,12 @@ function chooseCard(view, played) {
   const worst = () => lowest(moves, card => value(card) + (isBest(card) && suitOf(card) !== trump ? 6 : 0));
 
   if (trick[leader] === null) {
+    // A bidder who plays alone needs every trick, so any better card has to be out of play in their partner's hand
+    if (player === highest_bidder && bids.value(view.winning_bid) >= 12) {
+      const mine = moves.filter(card => suitOf(card) === trump);
+      if (mine.length > 0 && unseen.some(card => suitOf(card) === trump)) return highest(mine, value);
+      return moves.find(isBest) ?? highest(moves, value);
+    }
     const best = moves.filter(isBest);
     const trumps = best.filter(card => suitOf(card) === trump);
     const others = best.filter(card => suitOf(card) !== trump);
