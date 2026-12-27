@@ -14,7 +14,7 @@ npm run dev
 
 Then open http://localhost:8787. Each player needs a separate browser or browser profile, since a browser can only hold one seat in a game.
 
-To play with fewer people, use Add bot in any empty seat, and choose which bot sits there. Lena bids more aggressively than the others.
+To play with fewer people, use Add bot in any empty seat, and choose which bot sits there. Lena plays aggressively, Ole plays it safe, and the others are in between.
 
 To run the tests, run `npm test` in the `cloudflare` folder.
 

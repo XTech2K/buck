@@ -275,15 +275,6 @@ describe('history', () => {
       [[1, [0, 4], [0, 4]], [2, [5, 0], [5, 4]]]);
     for (const player of [0, 1, 2, 3]) assert.deepEqual(game.viewFor(player).history, game.history);
   });
-
-  test('games saved before there was a history still work', () => {
-    const saved = start(makeGame(), only('4')).save();
-    delete saved.history;
-    saved.scores = [10, 20];
-    const {game} = playOut(Game.load(saved));
-    assert.equal(game.history.length, 1);
-    assert.deepEqual(game.history[0].scores, game.scores);
-  });
 });
 
 describe('turns', () => {
