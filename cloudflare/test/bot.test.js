@@ -10,7 +10,7 @@ const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
 function view(changes) {
   return {
     player: 1, hand: HAND, moves: changes.hand ?? HAND, phase: 'playing', highest_bidder: 1, winning_bid: '4', trump: 'h',
-    exchanged: null, sitting_out: null, trick: [null, null, null, null], leader: 1, ...changes,
+    scores: [0, 0], exchanged: null, sitting_out: null, trick: [null, null, null, null], leader: 1, ...changes,
   };
 }
 
@@ -129,6 +129,20 @@ describe('going along', () => {
       assert.equal(BOT_NAMES.map(name => along(bid, 'ad kd ac kc qs ts', name)).join(''), 'nyyyy');
       assert.equal(along(bid, 'jh 9d td 9c tc 9s', 'Ole (bot)'), 'y');
     }
+  });
+
+  test('nobody folds when that would lose the game', () => {
+    // The bidder is player 0, so the first score is theirs
+    const answers = (winning_bid, scores) => BOT_NAMES.map(name => choose({
+      phase: 'going_along', winning_bid, hand: ['9d', 'td', 'qd', '9c', 'tc', 'qc'], moves: ['y', 'n'], highest_bidder: 0, scores,
+    }, [], name)).join('');
+    assert.equal(answers('4', [48, 45]), 'yyyyy');
+    assert.equal(answers('4', [47, 45]), 'nnnnn');
+    assert.equal(answers('4', [45, 48]), 'nnnnn');
+    assert.equal(answers('12', [40, 0]), 'yyyyy');
+    assert.equal(answers('24', [27, 0]), 'nnnnn');
+    // A tie keeps the game going, even past the winning score
+    assert.equal(answers('4', [53, 53]), 'yyyyy');
   });
 
   test('a hand with a sure trick always goes along', () => {

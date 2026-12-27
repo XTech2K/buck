@@ -2,7 +2,7 @@ import * as bids from './bid.js';
 import * as deck from './deck.js';
 import {IllegalAction} from './errors.js';
 
-const WINNING_SCORE = 52;
+export const WINNING_SCORE = 52;
 
 // Phases of a round, in order. Going along and the exchange are skipped when they don't apply.
 export const BIDDING = 'bidding';

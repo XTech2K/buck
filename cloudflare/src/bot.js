@@ -3,6 +3,7 @@
 
 import * as bids from './bid.js';
 import {DECK, SUITS, evalCard, trueSuit} from './deck.js';
+import {WINNING_SCORE} from './game.js';
 
 // How many tricks most bots need to expect from their own hand for each bid, leaving room for the partner's.
 // These are about where bidding starts to score better than passing, from simulating the same deals both
@@ -162,7 +163,15 @@ function hasSureTrick(hand, trump) {
   return mine.some(value => others.filter(other => other > value).length <= mine.filter(other => other < value).length);
 }
 
-function chooseGoingAlong({hand, trump, winning_bid}, {together, alone}) {
+/** Whether the bidders win the game if both opponents fold, since that gives them their bid. */
+function foldingLosesGame({scores, highest_bidder, winning_bid}) {
+  const theirs = scores[highest_bidder % 2] + bids.value(winning_bid);
+  return theirs >= WINNING_SCORE && theirs > scores[1 - highest_bidder % 2];
+}
+
+function chooseGoingAlong(view, {together, alone}) {
+  const {hand, trump, winning_bid} = view;
+  if (foldingLosesGame(view)) return 'y';
   const needed = bids.value(winning_bid) >= 12 ? alone : together;
   return hasSureTrick(hand, trump) || expectedTricks(hand, {trump, modifier: null}) >= needed ? 'y' : 'n';
 }
