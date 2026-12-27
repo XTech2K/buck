@@ -75,6 +75,15 @@ test('everyone but Lena prefers a sure high or low bid to a risky trump bid', ()
   assert.deepEqual(bids('ad ah ac as jh 9d', ['pass', '4', '5l', '5h', '5']).slice(1), ['4', '4', '4', '4']);
 });
 
+test('everyone bids 24 when it cannot fail', () => {
+  // By tricks in total, Lena would only bid 12
+  const hand = 'jh jd ah 9h as ks'.split(' ');
+  for (const name of BOT_NAMES) {
+    assert.equal(choose({phase: 'bidding', hand, moves: ['pass', '4', '5', '6', '12', '24']}, [], name), '24');
+    assert.equal(choose({phase: 'bidding', hand, moves: ['pass', '24'], highest_bidder: 0, winning_bid: '12'}, [], name), '24');
+  }
+});
+
 test('Ole bids high or low only with all four aces or nines', () => {
   const bid = (hand, moves) => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], 'Ole (bot)');
   const ALL = ['pass', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];

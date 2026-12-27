@@ -21,7 +21,7 @@ const NORMAL_BIDS = {
   prefersSure: true,
 };
 // Bids more often than pays off. It goes by the tricks in total even for 12 and up, so it overlooks weaknesses.
-// It also passes up a sure high or low bid for a riskier one.
+// It also passes up a sure high or low bid for a riskier one, but not a sure 24 or 48.
 const AGGRESSIVE_BIDS = {
   tricks: {4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5},
   highLowTricks: {4: 3, 5: 4.2, 6: 5.2},
@@ -221,7 +221,7 @@ function chooseBid(view, thresholds, scoreSense) {
       ? expectedTricks(hand, {trump, modifier}) >= tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   };
-  const isSure = bid => bids.modifier(bid) !== null && cannotFail(bid, hand, trump);
+  const isSure = bid => bid !== 'pass' && cannotFail(bid, hand, trump);
   // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
   // since that's the hardest to outbid
   let winning = moves.filter(bid => (isGood(bid) || isSure(bid)) && winsGame(bid, view)).reverse();
@@ -235,7 +235,7 @@ function chooseBid(view, thresholds, scoreSense) {
   // a 24 that often fails, which won about as many games as the sure bid in simulations. A sure bid also isn't worth making
   // instead of one that would win the game, if the tricks left over could win it for the other team
   const sure = moves.findLast(isSure);
-  if (thresholds.prefersSure && sure) {
+  if (sure && (thresholds.prefersSure || bids.value(sure) >= 24)) {
     const betterWin = winning.length > 0 && (winsGame(sure, view) || leftoversLoseGame(sure, view));
     if (!betterWin && !(good && bids.value(good) >= 24)) return sure;
   }
