@@ -11,8 +11,11 @@ import {WINNING_SCORE} from './game.js';
 // Trump bids of 5 and 6 aren't either, since bots that made them didn't win any more often.
 // Bids of 12 and up need every trick, so they go by the chance of that instead. A single weakness, such
 // as a left jack that an opponent may have protected, matters far more there than the tricks in total.
+// 'finalTricks' replaces 'tricks' once a 4 could win the game for either team. Passing then often hands the other team
+// the chance, so a weaker 4 won more games in simulations.
 const NORMAL_BIDS = {
   tricks: {4: 2.8},
+  finalTricks: {4: 2.2},
   highLowTricks: {4: 3.5, 5: 4.2, 6: 5.2},
   sweepChance: {12: 0.5, 24: 0.7, 48: 0.7},
   prefersSure: true,
@@ -45,7 +48,7 @@ const AGGRESSIVE_ALONG = {together: 1.3, alone: 1.3};
 const CAUTIOUS_ALONG = {together: 2.2, alone: 2.2};
 
 // How much lower the numbers above get when the score calls for a bot to be as bold as it can, if it follows the score
-// fully. Moving the ones for bids under 12 as well didn't win any more games in simulations.
+// fully. Moving the ones for bids under 12 in the same way didn't win any more games in simulations.
 const SCORE_SHIFTS = {sweepChance: 0.4, along: {together: 0.3, alone: 1}};
 // How closely each kind of bot follows the score, from 0 for not at all to 1 for fully
 const NORMAL_SCORE_SENSE = 0.75;
@@ -205,6 +208,8 @@ function chooseBid(view, thresholds, scoreSense) {
   const {hand, moves} = view;
   const trump = bestTrump(hand);
   const bold = boldness(view) * scoreSense;
+  const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE);
+  const tricks = (eitherCouldWin && thresholds.finalTricks) || thresholds.tricks;
   const isGood = bid => {
     if (bid === 'pass') return false;
     const modifier = bids.modifier(bid);
@@ -213,7 +218,7 @@ function chooseBid(view, thresholds, scoreSense) {
         && sweepChance(hand, trump, bid === '12') >= Math.min(MAX_SWEEP_CHANCE, thresholds.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold);
     }
     return modifier === null
-      ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
+      ? expectedTricks(hand, {trump, modifier}) >= tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   };
   const isSure = bid => bids.modifier(bid) !== null && cannotFail(bid, hand, trump);
