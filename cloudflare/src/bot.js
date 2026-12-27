@@ -245,7 +245,7 @@ const BOTS = {
   },
   'Sven (bot)': NORMAL,
   'Inga (bot)': NORMAL,
-  'Lars (bot)': NORMAL,
+  'Gunnar (bot)': NORMAL,
 };
 
 export const BOT_NAMES = Object.keys(BOTS);

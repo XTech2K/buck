@@ -73,7 +73,7 @@ describe('bidding', () => {
 
 test('Lena bids more than the others, and Ole bids less', () => {
   const bids = hand => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: ['pass', '4l', '4h', '4', '5', '6', '12', '24']}, [], name));
-  assert.deepEqual(BOT_NAMES, ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)', 'Lars (bot)']);
+  assert.deepEqual(BOT_NAMES, ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)', 'Gunnar (bot)']);
   assert.deepEqual(bids('jh ah qh kc tc td'), ['pass', '4', 'pass', 'pass', 'pass']);
   // She doesn't mind that an opponent may have the right jack
   assert.deepEqual(bids('jd ah kh qh as ac'), ['5', '24', '4', '4', '4']);
