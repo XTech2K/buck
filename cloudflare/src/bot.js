@@ -13,22 +13,24 @@ import {WINNING_SCORE} from './game.js';
 // as a left jack that an opponent may have protected, matters far more there than the tricks in total.
 // 'finalTricks' replaces 'tricks' once a 4 could win the game for either team. Passing then often hands the other team
 // the chance, so a weaker 4 won more games in simulations.
+// 'skipsLongShots' rules out bids that would fail more often than not, even when the score calls for being bold. Bots won
+// just as many games without them, and they're no fun for a partner.
 const NORMAL_BIDS = {
   tricks: {4: 2.8},
   finalTricks: {4: 2.2},
   highLowTricks: {4: 3.5, 5: 4.2, 6: 5.2},
   sweepChance: {12: 0.5, 24: 0.7, 48: 0.7},
   prefersSure: true,
+  skipsLongShots: true,
 };
-// Bids more often than pays off. It goes by the tricks in total even for 12 and up, so it overlooks weaknesses.
+// Bids more often than the others. It goes by the tricks in total even for 12 and up, so it overlooks some weaknesses.
 // It also passes up a sure high or low bid of 4 or 5 for a riskier one, but never a hand that's sure to take every trick.
-// With neither trump jack, its bids of 12 were made about 1 time in 7 in simulations, so it only tries that to win the game.
 const AGGRESSIVE_BIDS = {
   tricks: {4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5},
   highLowTricks: {4: 3, 5: 4.2, 6: 5.2},
   sweepChance: {},
   prefersSure: false,
-  needsJack: true,
+  skipsLongShots: true,
 };
 // Only bids that were made over 90% of the time in simulations, even with both opponents going along. A trump bid of
 // 6 isn't listed, since good cards can hide a likely loser. High and low bids aren't either, so it only makes sure ones.
@@ -205,6 +207,30 @@ function chanceToMake(bid, hand, trump) {
   return Math.min(0.99, Math.max(1 - 0.18 * missing ** 1.5, sweepChance(hand, trump, false)));
 }
 
+/**
+ * Whether a bid is likelier to fail than not, whatever the numbers above say about the hand. These are the kinds of hands
+ * that made their bid less than half the time in simulations against the other bots, counting it as made if they fold.
+ */
+function isLongShot(bid, hand, trump, view) {
+  const value = bids.value(bid);
+  const modifier = bids.modifier(bid);
+  if (modifier !== null) {
+    const best = modifier === 'l' ? '9' : 'a';
+    return hand.filter(card => card[0] === best).length < (value === 4 ? 2 : 3);
+  }
+  const trumps = hand.filter(card => trueSuit(card, trump) === trump);
+  const has = wanted => trumps.some(card => strength(card, {trump, modifier}) === wanted);
+  const [right, left, ace] = [has(14), has(13), has(12)];
+  if (value >= 12) {
+    if (!right) return true;
+    // Nobody folds when that would lose the game, so the hand has to take every trick
+    if (winsGame(bid, view)) return sweepChance(hand, trump, value === 12) < 0.5;
+    return !left && trumps.length < (ace ? 3 : 4);
+  }
+  if (trumps.length >= 3) return false;
+  return trumps.length < 2 || !(right || (left && expectedTricks(hand, {trump, modifier}) >= NORMAL_BIDS.tricks[4]));
+}
+
 /** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
 function chooseBid(view, thresholds, scoreSense) {
   const {hand, moves} = view;
@@ -213,10 +239,9 @@ function chooseBid(view, thresholds, scoreSense) {
   // At 48 to 51, making a 4 can lose the game to the two tricks that are left over, so it isn't worth a weaker hand
   const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE) && !leftoversLoseGame('4', view);
   const tricks = (eitherCouldWin && thresholds.finalTricks) || thresholds.tricks;
-  const hasJack = hand.some(card => card[0] === 'j' && trueSuit(card, trump) === trump);
   const isGood = bid => {
     if (bid === 'pass') return false;
-    if (thresholds.needsJack && bids.value(bid) >= 12 && !hasJack && !winsGame(bid, view)) return false;
+    if (thresholds.skipsLongShots && isLongShot(bid, hand, trump, view)) return false;
     const modifier = bids.modifier(bid);
     if (bid in thresholds.sweepChance) {
       return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS
