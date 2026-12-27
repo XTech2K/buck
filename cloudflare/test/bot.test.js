@@ -79,11 +79,31 @@ test('Lena bids more than the others', () => {
   assert.deepEqual(bids('jd ah kh qh as ac'), ['4', '24', '4', '4']);
 });
 
-test('going along depends on the bid', () => {
-  const along = (winning_bid, hand) => choose({phase: 'going_along', winning_bid, hand: hand.split(' '), moves: ['y', 'n'], highest_bidder: 0});
-  assert.equal(along('4', '9d td qd 9c tc qc'), 'y');
-  assert.equal(along('12', '9d td qd 9c tc qc'), 'n');
-  assert.equal(along('12', 'jh ah ad 9c tc qc'), 'y');
+describe('going along', () => {
+  const along = (winning_bid, hand, name) => choose({phase: 'going_along', winning_bid, hand: hand.split(' '), moves: ['y', 'n'], highest_bidder: 0}, [], name);
+
+  test('a hand that is unlikely to take a trick folds', () => {
+    for (const bid of ['4', '5', '6', '12', '24']) {
+      assert.equal(along(bid, '9d td qd 9c tc qc'), 'n');
+      assert.equal(along(bid, 'ad 9d tc 9c qs 9h'), 'n');
+      assert.equal(along(bid, 'ad kd ac kc qs ts'), 'y');
+    }
+  });
+
+  test('Lena goes along with 12 and up on slightly weaker hands than the others', () => {
+    const answers = bid => BOT_NAMES.map(name => along(bid, 'ad 9d ac 9c qs ts', name)).join('');
+    assert.equal(answers('4'), 'yyyy');
+    for (const bid of ['12', '24', '48']) assert.equal(answers(bid), 'nynn');
+  });
+
+  test('a hand with a sure trick always goes along', () => {
+    for (const bid of ['4', '12', '24']) {
+      assert.equal(along(bid, 'jh 9d td 9c tc 9s'), 'y');
+      // The right jack is the only card that beats the left one, and the nine can go under it
+      assert.equal(along(bid, 'jd 9h td 9c tc 9s'), 'y');
+      assert.equal(along(bid, 'jd 9d td 9c tc 9s'), 'n');
+    }
+  });
 });
 
 describe('exchanging on a 12', () => {
