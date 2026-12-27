@@ -164,7 +164,9 @@ describe('following the score', () => {
   test('most bots bid 4 on a worse hand when it could win the game for either team', () => {
     const hand = 'jd ah 9h as 9s tc';
     assert.deepEqual(bids(hand, [48, 48]), ['pass', '4', '4', '4', '4']);
-    for (const scores of [[0, 0], [48, 40], [40, 48]]) assert.deepEqual(bids(hand, scores), ['pass', '4', 'pass', 'pass', 'pass']);
+    assert.deepEqual(bids(hand, [50, 48]), ['pass', '4', '4', '4', '4']);
+    // In the last of these, the two tricks left over could win it for the other team
+    for (const scores of [[0, 0], [48, 40], [40, 48], [51, 48]]) assert.deepEqual(bids(hand, scores), ['pass', '4', 'pass', 'pass', 'pass']);
   });
 
   test('going along takes a better hand when ahead, and a worse one when behind', () => {

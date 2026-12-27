@@ -210,7 +210,8 @@ function chooseBid(view, thresholds, scoreSense) {
   const {hand, moves} = view;
   const trump = bestTrump(hand);
   const bold = boldness(view) * scoreSense;
-  const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE);
+  // At 48 to 51, making a 4 can lose the game to the two tricks that are left over, so it isn't worth a weaker hand
+  const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE) && !leftoversLoseGame('4', view);
   const tricks = (eitherCouldWin && thresholds.finalTricks) || thresholds.tricks;
   const hasJack = hand.some(card => card[0] === 'j' && trueSuit(card, trump) === trump);
   const isGood = bid => {
