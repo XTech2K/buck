@@ -52,6 +52,9 @@ const NORMAL_SCORE_SENSE = 0.75;
 const SLIGHT_SCORE_SENSE = 0.5;
 // However far ahead a bot is, a hand with this chance of taking every trick is good enough for 12 and up
 const MAX_SWEEP_CHANCE = 0.95;
+// How likely a hand has to be to make a bid over one of the partner's that would already win the game. Below about
+// this, passing won more games in simulations.
+const OVER_PARTNER_CHANCE = 0.8;
 // How many tricks to expect before going along against 4, 5 and 6 when a single trick would win the game
 const LAST_TRICK_ALONG = 1.2;
 
@@ -164,6 +167,12 @@ function winsGame(bid, {scores, player}) {
   return ours >= WINNING_SCORE && ours > scores[1 - player % 2] + Math.max(0, 6 - value);
 }
 
+/** Whether the partner has the highest bid, and making it would win the game. A 3 doesn't count, since they may have had to bid it. */
+function partnerWinsGame(view) {
+  const {highest_bidder, winning_bid, player} = view;
+  return highest_bidder === (player + 2) % 4 && bids.value(winning_bid) > 3 && winsGame(winning_bid, view);
+}
+
 /** Whether the other team could win the game with the tricks that are left over when this bid is made. */
 function leftoversLoseGame(bid, {scores, player}) {
   const theirs = scores[1 - player % 2] + Math.max(0, 6 - bids.value(bid));
@@ -201,9 +210,14 @@ function chooseBid(view, thresholds, scoreSense) {
   const isSure = bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid);
   // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
   // since that's the hardest to outbid
-  const winning = moves.filter(bid => (isGood(bid) || isSure(bid)) && winsGame(bid, view)).reverse();
+  let winning = moves.filter(bid => (isGood(bid) || isSure(bid)) && winsGame(bid, view)).reverse();
+  if (partnerWinsGame(view)) {
+    winning = winning.filter(bid => chanceToMake(bid, hand, trump) >= OVER_PARTNER_CHANCE);
+    if (winning.length === 0) return 'pass';
+  }
   const good = winning.length > 0 ? highest(winning, bid => chanceToMake(bid, hand, trump)) : moves.findLast(isGood);
-  // A sure bid scores better than a risky trump bid of up to 12, but worse than a likely 24. It also isn't worth making
+  // A sure bid scores better than a risky trump bid of up to 12, but worse than a good 24. When far behind, that can be
+  // a 24 that often fails, which won about as many games as the sure bid in simulations. A sure bid also isn't worth making
   // instead of one that would win the game, if the tricks left over could win it for the other team
   const sure = moves.findLast(isSure);
   if (thresholds.prefersSure && sure) {

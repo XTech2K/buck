@@ -116,6 +116,18 @@ describe('following the score', () => {
     assert.deepEqual(bids('ad kd ah ac as tc', [0, 48]), ['5h', '5h', '5h', '5h', '5h']);
   });
 
+  test('nobody outbids a partner who would win the game, unless they are nearly certain to', () => {
+    // The partner is player 3
+    const over = (hand, winning_bid, scores) => BOT_NAMES.map(name => choose({
+      phase: 'bidding', hand: hand.split(' '), moves: ['pass', '5l', '5h', '5', '6l', '6h', '6', '12', '24'], highest_bidder: 3, winning_bid, scores,
+    }, [], name));
+    assert.deepEqual(over('jh ah kh 9h as tc', '4', [48, 48]), ['pass', 'pass', 'pass', 'pass', 'pass']);
+    assert.deepEqual(over('jh jd ah kh as ks', '4', [48, 48]), ['24', '24', '24', '24', '24']);
+    // When the partner's bid wouldn't win, or they may have had to make it, the usual rules apply
+    assert.equal(over('jh ah kh 9h as tc', '4', [0, 0])[2], '12');
+    assert.equal(over('jh ah kh 9h as tc', '3', [49, 49])[2], '12');
+  });
+
   test('a sure bid is not worth losing the game over', () => {
     // At 51, the other team only needs one of the two tricks that a 4h leaves
     assert.deepEqual(bids('ad ah ac as jh 9d', [51, 40]).slice(1), ['12', '12', '12', '12']);
