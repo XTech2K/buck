@@ -63,11 +63,12 @@ test('Lena bids more than the others, and Ole bids less', () => {
   assert.deepEqual(bids('jh jd ah kh qh as'), ['24', '24', '24', '24', '24']);
 });
 
-test('everyone but Lena prefers a sure high or low bid to a risky trump bid', () => {
+test('a sure high or low bid beats a risky trump bid, but Lena only agrees for a 6', () => {
   const ALL = ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
   const bids = (hand, moves = ALL) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], name));
   assert.deepEqual(bids('ad ah ac as jh 9d'), ['4h', '12', '4h', '4h', '4h']);
-  assert.deepEqual(bids('ad kd qd ah ac as'), ['6h', '12', '6h', '6h', '6h']);
+  assert.deepEqual(bids('ad kd ah ac as tc'), ['5h', '12', '5h', '5h', '5h']);
+  assert.deepEqual(bids('ad kd ah kh ac as'), ['6h', '6h', '6h', '6h', '6h']);
   assert.deepEqual(bids('9d td 9h th 9c 9s'), ['6l', '6l', '6l', '6l', '6l']);
   // A 24 that almost never fails is worth more
   assert.deepEqual(bids('ad ah ac as jh jd'), ['24', '24', '24', '24', '24']);
