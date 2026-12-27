@@ -50,6 +50,10 @@ const SCORE_SHIFTS = {sweepChance: 0.4, along: {together: 0.3, alone: 1}};
 // How closely each kind of bot follows the score, from 0 for not at all to 1 for fully
 const NORMAL_SCORE_SENSE = 0.75;
 const SLIGHT_SCORE_SENSE = 0.5;
+// However far ahead a bot is, a hand with this chance of taking every trick is good enough for 12 and up
+const MAX_SWEEP_CHANCE = 0.95;
+// How many tricks to expect before going along against 4, 5 and 6 when a single trick would win the game
+const LAST_TRICK_ALONG = 1.2;
 
 const TRUMP_TRICKS = {14: 1, 13: 0.9, 12: 0.75, 11: 0.6, 10: 0.5, 9: 0.4, 8: 0.35, 7: 0.3};
 
@@ -160,9 +164,27 @@ function winsGame(bid, {scores, player}) {
   return ours >= WINNING_SCORE && ours > scores[1 - player % 2] + Math.max(0, 6 - value);
 }
 
+/** Whether the other team could win the game with the tricks that are left over when this bid is made. */
+function leftoversLoseGame(bid, {scores, player}) {
+  const theirs = scores[1 - player % 2] + Math.max(0, 6 - bids.value(bid));
+  return theirs >= WINNING_SCORE && theirs > scores[player % 2] + bids.value(bid);
+}
+
+/** Roughly how likely a hand is to make a bid, for comparing bids that would all win the game. It's 1 only if the bid can't fail. */
+function chanceToMake(bid, hand, trump) {
+  const value = bids.value(bid);
+  const modifier = bids.modifier(bid);
+  // How often good hands made these in simulations
+  if (modifier !== null) return sureHighLowTricks(hand, modifier) >= value ? 1 : {4: 0.7, 5: 0.6, 6: 0.4}[value];
+  if (value >= 12) return sweepChance(hand, trump, value === 12);
+  // A trump 4 was made 77% of the time with 2.8 expected tricks, and nearly always with 4. A 5 takes about half a trick more
+  const missing = Math.max(0, 4.1 + (value - 4) / 2 - expectedTricks(hand, {trump, modifier}));
+  return Math.max(Math.min(0.99, 1 - 0.18 * missing ** 1.5), sweepChance(hand, trump, false));
+}
+
 /** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
 function chooseBid(view, thresholds, scoreSense) {
-  const {hand} = view;
+  const {hand, moves} = view;
   const trump = bestTrump(hand);
   const bold = boldness(view) * scoreSense;
   const isGood = bid => {
@@ -170,19 +192,24 @@ function chooseBid(view, thresholds, scoreSense) {
     const modifier = bids.modifier(bid);
     if (bid in thresholds.sweepChance) {
       return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS
-        && sweepChance(hand, trump, bid === '12') >= thresholds.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold;
+        && sweepChance(hand, trump, bid === '12') >= Math.min(MAX_SWEEP_CHANCE, thresholds.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold);
     }
     return modifier === null
       ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   };
-  // Moves are listed from low to high. Once a bid would win the game, there's no reason to risk a bigger one
-  const enough = view.moves.find(bid => isGood(bid) && winsGame(bid, view));
-  const moves = enough ? view.moves.filter(bid => bid === 'pass' || bids.value(bid) <= bids.value(enough)) : view.moves;
-  const good = moves.findLast(isGood);
-  // A sure bid scores better than a risky trump bid of up to 12, but worse than a likely 24
-  const sure = moves.findLast(bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid));
-  if (thresholds.prefersSure && sure && !(good && bids.value(good) >= 24)) return sure;
+  const isSure = bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid);
+  // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
+  // since that's the hardest to outbid
+  const winning = moves.filter(bid => (isGood(bid) || isSure(bid)) && winsGame(bid, view)).reverse();
+  const good = winning.length > 0 ? highest(winning, bid => chanceToMake(bid, hand, trump)) : moves.findLast(isGood);
+  // A sure bid scores better than a risky trump bid of up to 12, but worse than a likely 24. It also isn't worth making
+  // instead of one that would win the game, if the tricks left over could win it for the other team
+  const sure = moves.findLast(isSure);
+  if (thresholds.prefersSure && sure) {
+    const betterWin = winning.length > 0 && (winsGame(sure, view) || leftoversLoseGame(sure, view));
+    if (!betterWin && !(good && bids.value(good) >= 24)) return sure;
+  }
   // The first player can't pass, so a poor hand bids as little as possible
   return good ?? (moves.includes('pass') ? 'pass' : moves[0]);
 }
@@ -202,8 +229,10 @@ function foldingLosesGame({scores, highest_bidder, winning_bid}) {
 }
 
 function chooseGoingAlong(view, {together, alone}, scoreSense) {
-  const {hand, trump, winning_bid} = view;
+  const {hand, trump, winning_bid, scores, player, highest_bidder} = view;
   if (foldingLosesGame(view)) return 'y';
+  const oneTrickWins = scores[player % 2] + 1 >= WINNING_SCORE && scores[player % 2] + 1 > scores[highest_bidder % 2];
+  if (oneTrickWins && bids.value(winning_bid) < 12 && expectedTricks(hand, {trump, modifier: null}) >= LAST_TRICK_ALONG) return 'y';
   const [tricks, shift] = bids.value(winning_bid) >= 12 ? [alone, SCORE_SHIFTS.along.alone] : [together, SCORE_SHIFTS.along.together];
   const needed = tricks - shift * boldness(view) * scoreSense;
   return hasSureTrick(hand, trump) || expectedTricks(hand, {trump, modifier: null}) >= needed ? 'y' : 'n';

@@ -165,11 +165,6 @@ function drawHistory(game) {
   tbody.append(...rows.reverse());
   table.append(thead, tbody);
   body.replaceChildren(table);
-  // Games from before the history was added are missing their first rounds
-  const [first] = game.history;
-  if (first.scores.some((score, team) => score !== first.points[team])) {
-    body.prepend(el('p', '', "This game's earlier rounds weren't recorded, so the count starts after them."));
-  }
 }
 
 /** A button for adding or removing a bot. It isn't a submit button, since it can be inside the seating form. */
