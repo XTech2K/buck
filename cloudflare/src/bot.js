@@ -14,23 +14,34 @@ const NORMAL_BIDS = {
   tricks: {4: 2.8},
   highLowTricks: {4: 3.5, 5: 4.2, 6: 5.2},
   sweepChance: {12: 0.5, 24: 0.7, 48: 0.7},
+  prefersSure: true,
 };
 // Bids more often than pays off. It goes by the tricks in total even for 12 and up, so it overlooks weaknesses.
+// It also passes up a sure high or low bid for a riskier one.
 const AGGRESSIVE_BIDS = {
   tricks: {4: 2.3, 12: 3.2, 24: 4.3, 48: 4.5},
   highLowTricks: {4: 3, 5: 4.2, 6: 5.2},
   sweepChance: {},
+  prefersSure: false,
+};
+// Only bids that were made over 90% of the time in simulations, even with both opponents going along. A trump bid of
+// 6 isn't listed, since good cards can hide a likely loser. High and low bids aren't either, so it only makes sure ones.
+const CAUTIOUS_BIDS = {
+  tricks: {4: 3.4, 5: 3.8},
+  highLowTricks: {},
+  sweepChance: {12: 0.9, 24: 0.9, 48: 0.9},
+  prefersSure: true,
 };
 const SWEEP_DEALS = 200;
 // Hands that expect fewer tricks than this have next to no chance, so working it out would waste time
 const SWEEP_TRICKS = 3;
 // How many tricks a bot needs to expect before it goes along, unless it has a sure one. Going along and taking
 // nothing loses at least 6, so with two weak hands it's better to fold, from simulating the same deals both ways.
-const ALONG_TRICKS = 1.3;
-// Each bot has its own number for bids of 12 and up. From about 2, bidding 24 on a strong hand that isn't worth it
-// starts to pay off, since both opponents fold too often. Weaker hands can't bluff, since sure tricks always go along.
-const NORMAL_ALONG_ALONE = 1.8;
-const LENA_ALONG_ALONE = 1.3;
+// 'alone' is for bids of 12 and up, where the bidder plays alone. From about 2, bidding 24 on a strong hand that isn't
+// worth it starts to pay off if both opponents need that many. Weaker hands can't bluff, since sure tricks always go along.
+const NORMAL_ALONG = {together: 1.3, alone: 1.8};
+const AGGRESSIVE_ALONG = {together: 1.3, alone: 1.3};
+const CAUTIOUS_ALONG = {together: 2.2, alone: 2.2};
 
 const TRUMP_TRICKS = {14: 1, 13: 0.9, 12: 0.75, 11: 0.6, 10: 0.5, 9: 0.4, 8: 0.35, 7: 0.3};
 
@@ -108,6 +119,20 @@ function bestTrump(hand) {
   return highest(SUITS, trump => expectedTricks(hand, {trump, modifier: null}));
 }
 
+/**
+ * How many tricks a hand is sure to take on a high or low bid. Without all four aces, or nines for low, an opponent
+ * could run a suit before this hand gets the lead, so none are sure.
+ */
+function sureHighLowTricks(hand, modifier) {
+  const best = modifier === 'l' ? '9' : 'a';
+  if (!SUITS.every(suit => hand.includes(best + suit))) return 0;
+  return total(SUITS.map(suit => {
+    const strengths = hand.filter(card => card[1] === suit).map(card => strength(card, {trump: null, modifier})).sort((a, b) => b - a);
+    const run = strengths.findIndex((value, i) => value !== 6 - i);
+    return run === -1 ? strengths.length : run;
+  }));
+}
+
 /** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
 function chooseBid({hand, moves}, thresholds) {
   const trump = bestTrump(hand);
@@ -122,6 +147,9 @@ function chooseBid({hand, moves}, thresholds) {
       ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   });
+  // A sure bid scores better than a risky trump bid of up to 12, but worse than a likely 24
+  const sure = moves.findLast(bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid));
+  if (thresholds.prefersSure && sure && !(good && bids.value(good) >= 24)) return sure;
   // The first player can't pass, so a poor hand bids as little as possible
   return good ?? (moves.includes('pass') ? 'pass' : moves[0]);
 }
@@ -134,9 +162,8 @@ function hasSureTrick(hand, trump) {
   return mine.some(value => others.filter(other => other > value).length <= mine.filter(other => other < value).length);
 }
 
-/** aloneTricks is how many tricks to expect before going along with a bid of 12 or more, where the bidder plays alone. */
-function chooseGoingAlong({hand, trump, winning_bid}, aloneTricks) {
-  const needed = bids.value(winning_bid) >= 12 ? aloneTricks : ALONG_TRICKS;
+function chooseGoingAlong({hand, trump, winning_bid}, {together, alone}) {
+  const needed = bids.value(winning_bid) >= 12 ? alone : together;
   return hasSureTrick(hand, trump) || expectedTricks(hand, {trump, modifier: null}) >= needed ? 'y' : 'n';
 }
 
@@ -199,21 +226,26 @@ function chooseCard(view, played) {
 const NORMAL = {
   bidding: view => chooseBid(view, NORMAL_BIDS),
   trump: view => bestTrump(view.hand),
-  going_along: view => chooseGoingAlong(view, NORMAL_ALONG_ALONE),
+  going_along: view => chooseGoingAlong(view, NORMAL_ALONG),
   exchange: chooseExchange,
   playing: chooseCard,
 };
 
 /** Every bot by name, in the order they're listed. To make one play differently, replace any of its moves. */
 const BOTS = {
-  'Ole (bot)': NORMAL,
+  'Ole (bot)': {
+    ...NORMAL,
+    bidding: view => chooseBid(view, CAUTIOUS_BIDS),
+    going_along: view => chooseGoingAlong(view, CAUTIOUS_ALONG),
+  },
   'Lena (bot)': {
     ...NORMAL,
     bidding: view => chooseBid(view, AGGRESSIVE_BIDS),
-    going_along: view => chooseGoingAlong(view, LENA_ALONG_ALONE),
+    going_along: view => chooseGoingAlong(view, AGGRESSIVE_ALONG),
   },
   'Sven (bot)': NORMAL,
   'Inga (bot)': NORMAL,
+  'Lars (bot)': NORMAL,
 };
 
 export const BOT_NAMES = Object.keys(BOTS);

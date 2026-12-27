@@ -14,8 +14,8 @@ function view(changes) {
   };
 }
 
-const choose = (changes, played = [], name = 'Ole (bot)') => chooseMove(name, view(changes), played);
-const ole = (seen, played) => chooseMove('Ole (bot)', seen, played);
+const choose = (changes, played = [], name = 'Sven (bot)') => chooseMove(name, view(changes), played);
+const sven = (seen, played) => chooseMove('Sven (bot)', seen, played);
 
 describe('bidding', () => {
   const bid = (hand, moves) => choose({phase: 'bidding', hand: hand.split(' '), moves});
@@ -71,12 +71,43 @@ describe('bidding', () => {
   });
 });
 
-test('Lena bids more than the others', () => {
+test('Lena bids more than the others, and Ole bids less', () => {
   const bids = hand => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: ['pass', '4l', '4h', '4', '5', '6', '12', '24']}, [], name));
-  assert.deepEqual(BOT_NAMES, ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)']);
-  assert.deepEqual(bids('jh ah qh kc tc td'), ['pass', '4', 'pass', 'pass']);
+  assert.deepEqual(BOT_NAMES, ['Ole (bot)', 'Lena (bot)', 'Sven (bot)', 'Inga (bot)', 'Lars (bot)']);
+  assert.deepEqual(bids('jh ah qh kc tc td'), ['pass', '4', 'pass', 'pass', 'pass']);
   // She doesn't mind that an opponent may have the right jack
-  assert.deepEqual(bids('jd ah kh qh as ac'), ['4', '24', '4', '4']);
+  assert.deepEqual(bids('jd ah kh qh as ac'), ['5', '24', '4', '4', '4']);
+  // About a 50% chance of making 12, which isn't enough for Ole
+  assert.deepEqual(bids('jh ah kh as ac tc'), ['4', '12', '12', '12', '12']);
+  assert.deepEqual(bids('jh ah kh as 9d tc'), ['pass', '4', '4', '4', '4']);
+  assert.deepEqual(bids('jh jd ah kh qh as'), ['24', '24', '24', '24', '24']);
+});
+
+test('everyone but Lena prefers a sure high bid to a risky trump bid', () => {
+  const ALL = ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
+  const bids = (hand, moves = ALL) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], name));
+  assert.deepEqual(bids('ad ah ac as jh 9d'), ['4h', '12', '4h', '4h', '4h']);
+  assert.deepEqual(bids('ad kd qd ah ac as'), ['6h', '12', '6h', '6h', '6h']);
+  // A 24 that almost never fails is worth more
+  assert.deepEqual(bids('ad ah ac as jh jd'), ['24', '24', '24', '24', '24']);
+  // Once the sure bid is too low, the usual rules apply
+  assert.deepEqual(bids('ad ah ac as jh 9d', ['pass', '4', '5l', '5h', '5']).slice(1), ['4', '4', '4', '4']);
+});
+
+test('Ole bids high or low only with all four aces or nines', () => {
+  const bid = (hand, moves) => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], 'Ole (bot)');
+  const ALL = ['pass', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
+  // One for each ace, and for each card that follows on from one
+  assert.equal(bid('ad ah ac as 9d tc', ALL), '4h');
+  assert.equal(bid('ad kd ah ac as tc', ALL), '5h');
+  assert.equal(bid('ad kd qd ah ac as', ALL), '6h');
+  assert.equal(bid('9d 9h 9c 9s kd qc', ALL), '4l');
+  assert.equal(bid('9d td 9h 9c 9s kc', ALL), '5l');
+  assert.equal(bid('9d td 9h th 9c 9s', ALL), '6l');
+  // Not when that isn't enough to beat the bids so far, or with only three
+  assert.equal(bid('9d 9h 9c 9s kd qc', ['pass', '4h', '4', '5l', '5h', '5']), 'pass');
+  assert.equal(bid('ad kd ah kh ac kc', ALL), 'pass');
+  assert.equal(bid('9d td 9h th 9c tc', ALL), 'pass');
 });
 
 describe('going along', () => {
@@ -90,10 +121,14 @@ describe('going along', () => {
     }
   });
 
-  test('Lena goes along with 12 and up on slightly weaker hands than the others', () => {
+  test('Lena goes along with 12 and up on weaker hands than the others, and Ole needs better ones', () => {
     const answers = bid => BOT_NAMES.map(name => along(bid, 'ad 9d ac 9c qs ts', name)).join('');
-    assert.equal(answers('4'), 'yyyy');
-    for (const bid of ['12', '24', '48']) assert.equal(answers(bid), 'nynn');
+    assert.equal(answers('4'), 'nyyyy');
+    for (const bid of ['12', '24', '48']) assert.equal(answers(bid), 'nynnn');
+    for (const bid of ['4', '12']) {
+      assert.equal(BOT_NAMES.map(name => along(bid, 'ad kd ac kc qs ts', name)).join(''), 'nyyyy');
+      assert.equal(along(bid, 'jh 9d td 9c tc 9s', 'Ole (bot)'), 'y');
+    }
   });
 
   test('a hand with a sure trick always goes along', () => {
@@ -175,17 +210,18 @@ function play(strategies) {
 }
 
 test('always bidding 24 is not a winning strategy', () => {
-  const bluff = (seen, played) => (seen.phase === 'bidding' && seen.moves.includes('24') ? '24' : ole(seen, played));
+  const bluff = (seen, played) => (seen.phase === 'bidding' && seen.moves.includes('24') ? '24' : sven(seen, played));
   let won = 0;
-  for (let i = 0; i < 20; i++) won += play([ole, bluff]) === 0;
+  for (let i = 0; i < 20; i++) won += play([sven, bluff]) === 0;
   assert.ok(won >= 15, `Won only ${won} of 20`);
 });
 
 test('bots only make legal moves, and beat random play', () => {
   const random = ({moves}) => moves[Math.floor(Math.random() * moves.length)];
   let won = 0;
-  for (let i = 0; i < 30; i++) won += play([ole, random]) === 0;
+  for (let i = 0; i < 30; i++) won += play([sven, random]) === 0;
   const lena = (seen, played) => chooseMove('Lena (bot)', seen, played);
-  for (let i = 0; i < 100; i++) play([ole, lena]);
+  const ole = (seen, played) => chooseMove('Ole (bot)', seen, played);
+  for (let i = 0; i < 100; i++) play([i % 2 ? sven : ole, lena]);
   assert.ok(won >= 27, `Won only ${won} of 30`);
 });
