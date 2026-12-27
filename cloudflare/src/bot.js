@@ -52,9 +52,6 @@ const NORMAL_SCORE_SENSE = 0.75;
 const SLIGHT_SCORE_SENSE = 0.5;
 // However far ahead a bot is, a hand with this chance of taking every trick is good enough for 12 and up
 const MAX_SWEEP_CHANCE = 0.95;
-// How likely a hand has to be to make a bid over one of the partner's that would already win the game. Below about
-// this, passing won more games in simulations.
-const OVER_PARTNER_CHANCE = 0.8;
 // How many tricks to expect before going along against 4, 5 and 6 when a single trick would win the game
 const LAST_TRICK_ALONG = 1.2;
 
@@ -179,16 +176,28 @@ function leftoversLoseGame(bid, {scores, player}) {
   return theirs >= WINNING_SCORE && theirs > scores[player % 2] + bids.value(bid);
 }
 
+/** Whether a hand makes a bid however the other cards are dealt. */
+function cannotFail(bid, hand, trump) {
+  const modifier = bids.modifier(bid);
+  if (modifier !== null) return sureHighLowTricks(hand, modifier) >= bids.value(bid);
+  // The bidder doesn't know which card they'll be given
+  if (bid === '12') return false;
+  // Opponents stop a bidder one suit at a time, and are at their best with every unseen card of it. So if one who had
+  // all the unseen cards couldn't, nobody can
+  return !canBeStopped(hand, [DECK.filter(card => !hand.includes(card))], trump);
+}
+
 /** Roughly how likely a hand is to make a bid, for comparing bids that would all win the game. It's 1 only if the bid can't fail. */
 function chanceToMake(bid, hand, trump) {
+  if (cannotFail(bid, hand, trump)) return 1;
   const value = bids.value(bid);
   const modifier = bids.modifier(bid);
   // How often good hands made these in simulations
-  if (modifier !== null) return sureHighLowTricks(hand, modifier) >= value ? 1 : {4: 0.7, 5: 0.6, 6: 0.4}[value];
-  if (value >= 12) return sweepChance(hand, trump, value === 12);
+  if (modifier !== null) return {4: 0.7, 5: 0.6, 6: 0.4}[value];
+  if (value >= 12) return Math.min(0.99, sweepChance(hand, trump, value === 12));
   // A trump 4 was made 77% of the time with 2.8 expected tricks, and nearly always with 4. A 5 takes about half a trick more
   const missing = Math.max(0, 4.1 + (value - 4) / 2 - expectedTricks(hand, {trump, modifier}));
-  return Math.max(Math.min(0.99, 1 - 0.18 * missing ** 1.5), sweepChance(hand, trump, false));
+  return Math.min(0.99, Math.max(1 - 0.18 * missing ** 1.5, sweepChance(hand, trump, false)));
 }
 
 /** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
@@ -207,12 +216,13 @@ function chooseBid(view, thresholds, scoreSense) {
       ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
   };
-  const isSure = bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid);
+  const isSure = bid => bids.modifier(bid) !== null && cannotFail(bid, hand, trump);
   // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
   // since that's the hardest to outbid
   let winning = moves.filter(bid => (isGood(bid) || isSure(bid)) && winsGame(bid, view)).reverse();
   if (partnerWinsGame(view)) {
-    winning = winning.filter(bid => chanceToMake(bid, hand, trump) >= OVER_PARTNER_CHANCE);
+    // A person would hate to lose the game because their partner took a winning bid from them
+    winning = winning.filter(bid => cannotFail(bid, hand, trump));
     if (winning.length === 0) return 'pass';
   }
   const good = winning.length > 0 ? highest(winning, bid => chanceToMake(bid, hand, trump)) : moves.findLast(isGood);
