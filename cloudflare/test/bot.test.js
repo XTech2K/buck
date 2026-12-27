@@ -110,6 +110,39 @@ test('Ole bids high or low only with all four aces or nines', () => {
   assert.equal(bid('9d td 9h th 9c tc', ALL), 'pass');
 });
 
+describe('following the score', () => {
+  const MOVES = ['pass', '4l', '4h', '4', '5', '6', '12', '24'];
+  // The bots are player 1, so the second score is theirs
+  const bids = (hand, scores) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: MOVES, scores}, [], name));
+  const along = (hand, scores, winning_bid = '12') => BOT_NAMES.map(name => choose({
+    phase: 'going_along', winning_bid, hand: hand.split(' '), moves: ['y', 'n'], highest_bidder: 0, scores,
+  }, [], name)).join('');
+
+  test('nobody bids more than it takes to win', () => {
+    assert.deepEqual(bids('jh jd ah kh as ks', [0, 0]), ['24', '24', '24', '24', '24']);
+    assert.deepEqual(bids('jh jd ah kh as ks', [20, 48]), ['4', '4', '4', '4', '4']);
+    assert.deepEqual(bids('jh jd ah kh as ks', [48, 48]), ['4', '4', '4', '4', '4']);
+    // The other team could tie with the two tricks that are left over
+    assert.notEqual(bids('jh jd ah kh as ks', [50, 48])[2], '4');
+  });
+
+  test('a 12 takes a better hand when ahead, and a worse one when behind', () => {
+    assert.equal(bids('jh ah kh 9h as tc', [0, 0])[2], '12');
+    assert.equal(bids('jh ah kh 9h as tc', [20, 44])[2], '4');
+    assert.equal(bids('jh ah qh as ks 9c', [0, 0])[2], '4');
+    assert.equal(bids('jh ah qh as ks 9c', [48, 20])[2], '12');
+  });
+
+  test('going along takes a better hand when ahead, and a worse one when behind', () => {
+    assert.equal(along('ad kd ac kc qs ts', [0, 0]), 'nyyyy');
+    assert.equal(along('ad kd ac kc qs ts', [10, 40]), 'nynnn');
+    assert.equal(along('ad kd ac 9c qs ts', [0, 0]), 'nynnn');
+    assert.equal(along('ad kd ac 9c qs ts', [30, 10]), 'nyyyy');
+    assert.equal(along('ad 9d ac 9c qs ts', [0, 0], '4'), 'nyyyy');
+    assert.equal(along('ad 9d ac 9c qs ts', [20, 48], '4'), 'nnnnn');
+  });
+});
+
 describe('going along', () => {
   const along = (winning_bid, hand, name) => choose({phase: 'going_along', winning_bid, hand: hand.split(' '), moves: ['y', 'n'], highest_bidder: 0}, [], name);
 

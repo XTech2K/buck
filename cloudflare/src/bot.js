@@ -44,6 +44,13 @@ const NORMAL_ALONG = {together: 1.3, alone: 1.8};
 const AGGRESSIVE_ALONG = {together: 1.3, alone: 1.3};
 const CAUTIOUS_ALONG = {together: 2.2, alone: 2.2};
 
+// How much lower the numbers above get when the score calls for a bot to be as bold as it can, if it follows the score
+// fully. Moving the ones for bids under 12 as well didn't win any more games in simulations.
+const SCORE_SHIFTS = {sweepChance: 0.4, along: {together: 0.3, alone: 1}};
+// How closely each kind of bot follows the score, from 0 for not at all to 1 for fully
+const NORMAL_SCORE_SENSE = 0.75;
+const SLIGHT_SCORE_SENSE = 0.5;
+
 const TRUMP_TRICKS = {14: 1, 13: 0.9, 12: 0.75, 11: 0.6, 10: 0.5, 9: 0.4, 8: 0.35, 7: 0.3};
 
 const total = numbers => numbers.reduce((sum, n) => sum + n, 0);
@@ -134,20 +141,45 @@ function sureHighLowTricks(hand, modifier) {
   }));
 }
 
+/** How close a score is to winning, from 0 at 20 points or fewer to 1 when a bid of 4 would do it. */
+const closeness = score => Math.min(1, Math.max(0, (score - 20) / (WINNING_SCORE - 24)));
+
+/**
+ * How bold the score calls for a bot to be. It's 1 when the other team is about to win, since there may not be
+ * another chance, and -1 when only the bot's own team is, since a big loss is the main way to let the others back in.
+ */
+function boldness({scores, player}) {
+  const [ours, theirs] = [scores[player % 2], scores[1 - player % 2]].map(closeness);
+  return theirs - ours * (1 - theirs);
+}
+
+/** Whether making a bid is sure to win the game, even if the other team takes every trick that's left over. */
+function winsGame(bid, {scores, player}) {
+  const value = bids.value(bid);
+  const ours = scores[player % 2] + value;
+  return ours >= WINNING_SCORE && ours > scores[1 - player % 2] + Math.max(0, 6 - value);
+}
+
 /** Makes the highest bid that the hand is worth by these thresholds, or passes if that isn't enough to beat the bids so far. */
-function chooseBid({hand, moves}, thresholds) {
+function chooseBid(view, thresholds, scoreSense) {
+  const {hand} = view;
   const trump = bestTrump(hand);
-  // Moves are listed from low to high
-  const good = moves.findLast(bid => {
+  const bold = boldness(view) * scoreSense;
+  const isGood = bid => {
     if (bid === 'pass') return false;
     const modifier = bids.modifier(bid);
     if (bid in thresholds.sweepChance) {
-      return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS && sweepChance(hand, trump, bid === '12') >= thresholds.sweepChance[bid];
+      return expectedTricks(hand, {trump, modifier}) >= SWEEP_TRICKS
+        && sweepChance(hand, trump, bid === '12') >= thresholds.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold;
     }
     return modifier === null
       ? expectedTricks(hand, {trump, modifier}) >= thresholds.tricks[bid]
       : expectedTricks(hand, {trump: null, modifier}) >= thresholds.highLowTricks[bids.value(bid)];
-  });
+  };
+  // Moves are listed from low to high. Once a bid would win the game, there's no reason to risk a bigger one
+  const enough = view.moves.find(bid => isGood(bid) && winsGame(bid, view));
+  const moves = enough ? view.moves.filter(bid => bid === 'pass' || bids.value(bid) <= bids.value(enough)) : view.moves;
+  const good = moves.findLast(isGood);
   // A sure bid scores better than a risky trump bid of up to 12, but worse than a likely 24
   const sure = moves.findLast(bid => bids.modifier(bid) !== null && sureHighLowTricks(hand, bids.modifier(bid)) >= bids.value(bid));
   if (thresholds.prefersSure && sure && !(good && bids.value(good) >= 24)) return sure;
@@ -169,10 +201,11 @@ function foldingLosesGame({scores, highest_bidder, winning_bid}) {
   return theirs >= WINNING_SCORE && theirs > scores[1 - highest_bidder % 2];
 }
 
-function chooseGoingAlong(view, {together, alone}) {
+function chooseGoingAlong(view, {together, alone}, scoreSense) {
   const {hand, trump, winning_bid} = view;
   if (foldingLosesGame(view)) return 'y';
-  const needed = bids.value(winning_bid) >= 12 ? alone : together;
+  const [tricks, shift] = bids.value(winning_bid) >= 12 ? [alone, SCORE_SHIFTS.along.alone] : [together, SCORE_SHIFTS.along.together];
+  const needed = tricks - shift * boldness(view) * scoreSense;
   return hasSureTrick(hand, trump) || expectedTricks(hand, {trump, modifier: null}) >= needed ? 'y' : 'n';
 }
 
@@ -233,9 +266,9 @@ function chooseCard(view, played) {
 
 // How a bot makes each kind of move, by the phase of the game
 const NORMAL = {
-  bidding: view => chooseBid(view, NORMAL_BIDS),
+  bidding: view => chooseBid(view, NORMAL_BIDS, NORMAL_SCORE_SENSE),
   trump: view => bestTrump(view.hand),
-  going_along: view => chooseGoingAlong(view, NORMAL_ALONG),
+  going_along: view => chooseGoingAlong(view, NORMAL_ALONG, NORMAL_SCORE_SENSE),
   exchange: chooseExchange,
   playing: chooseCard,
 };
@@ -244,13 +277,13 @@ const NORMAL = {
 const BOTS = {
   'Ole (bot)': {
     ...NORMAL,
-    bidding: view => chooseBid(view, CAUTIOUS_BIDS),
-    going_along: view => chooseGoingAlong(view, CAUTIOUS_ALONG),
+    bidding: view => chooseBid(view, CAUTIOUS_BIDS, SLIGHT_SCORE_SENSE),
+    going_along: view => chooseGoingAlong(view, CAUTIOUS_ALONG, SLIGHT_SCORE_SENSE),
   },
   'Lena (bot)': {
     ...NORMAL,
-    bidding: view => chooseBid(view, AGGRESSIVE_BIDS),
-    going_along: view => chooseGoingAlong(view, AGGRESSIVE_ALONG),
+    bidding: view => chooseBid(view, AGGRESSIVE_BIDS, SLIGHT_SCORE_SENSE),
+    going_along: view => chooseGoingAlong(view, AGGRESSIVE_ALONG, SLIGHT_SCORE_SENSE),
   },
   'Sven (bot)': NORMAL,
   'Inga (bot)': NORMAL,
