@@ -103,6 +103,14 @@ test('a 12 goes by every trump that it could be made in', () => {
   assert.equal(sven('as ks js jc tc jd', {...bidding, scores: [0, 0], winning_bid: '6'}), '12');
 });
 
+test('a jack does not hide a better trump', () => {
+  const trump = (hand, winning_bid, scores = [0, 0]) => choose({phase: 'trump', hand: hand.split(' '), moves: ['d', 'h', 'c', 's'], winning_bid, scores});
+  assert.equal(trump('jc js as 9d td jd', '4'), 'd');
+  assert.equal(trump('js qc as ad kd jc', '12'), 's');
+  // The right jack of hearts is no help without any other hearts
+  assert.equal(trump('td ts qd ac ad jh', '12', [49, 45]), 'd');
+});
+
 test('nobody makes bids that are likelier to fail than not', () => {
   const bids = (hand, moves, scores = [0, 0]) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: moves.split(' '), scores}, [], name));
   const TRUMP_ONLY = 'pass 4 5 6 12 24';
@@ -195,6 +203,26 @@ describe('following the score', () => {
     // Even without the right jack, which is never worth it otherwise
     assert.equal(over('9h qd ah 9d ad kd', [51, 42]), '12');
     assert.equal(over('9h qd ah 9d ad kd', [0, 0]), 'pass');
+  });
+
+  test('a long shot has to be the only way to stop the other team', () => {
+    const over = (hand, highest_bidder, winning_bid, moves, scores) => choose({
+      phase: 'bidding', hand: hand.split(' '), moves: moves.split(' '), highest_bidder, winning_bid, scores,
+    });
+    // The partner's 6 wouldn't leave any tricks, but their 4 would leave two
+    assert.equal(over('qs ad jh kd ac js', 3, '6h', 'pass 6 12 24', [50, 45]), 'pass');
+    assert.equal(over('qs ad jh kd ac js', 3, '4', 'pass 12 24', [50, 45]), '12');
+    // A 5h would probably be made, and wouldn't leave enough tricks either
+    assert.equal(over('qc as ah ac jd kc', 0, '4', 'pass 5l 5h 5 6l 6h 6 12 24', [48, 40]), '5h');
+    assert.equal(over('qc as ah ac jd kc', 0, '4', 'pass 12 24', [48, 40]), '12');
+    // Holding a jack doesn't rule out the other suits
+    assert.equal(over('9d ad qd ts ac jh', 0, '4', 'pass 5 6 12 24', [50, 43]), '12');
+  });
+
+  test('between bids that are about as safe, the one that costs less to miss is best', () => {
+    const over = hand => choose({phase: 'bidding', hand: hand.split(' '), moves: ['pass', '12', '24'], highest_bidder: 0, winning_bid: '4', scores: [48, 45]});
+    assert.equal(over('as kh jh ks ad ah'), '12');
+    assert.equal(over('jh jd ah kh as ks'), '24');
   });
 
   test('a 12 takes a better hand when ahead, and a worse one when behind', () => {

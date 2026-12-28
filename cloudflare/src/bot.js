@@ -69,8 +69,11 @@ const LONG_SHOT = 0.5;
 // The same for a bid that may be the last chance to win. Passing wins about this often, since the other team can miss their bid
 const LAST_CHANCE = 0.25;
 const PLAYED_DEALS = 200;
-// How many tricks apart two trumps can be and still be worth comparing by playing them out
-const CLOSE_TRICKS = 0.3;
+// A trump that expects this many fewer tricks than another is almost never better, so it isn't worth playing out. Smaller gaps
+// often are, since the tricks in total can be misleading, such as by counting a jack for two suits
+const CLOSE_TRICKS = 1;
+// Smaller differences than this between two chances are mostly luck, with that many deals
+const CLOSE_CHANCES = 0.03;
 
 // How much lower the numbers above get when the score calls for a bot to be as bold as it can, if it follows the score
 // fully. Moving the ones for bids under 12 in the same way didn't win any more games in simulations.
@@ -203,13 +206,14 @@ function leftoversLoseGame(bid, {scores, player}) {
 
 /**
  * Whether a bid would win the game when the other team probably wins it otherwise, with the bid they already have or with the
- * tricks that a 4 would leave them.
+ * tricks that are left over from the partner's bid, or from a 4 if the partner doesn't have the highest bid.
  */
 function isLastChance(bid, view) {
   const {highest_bidder, winning_bid, player, scores} = view;
   const theyHaveBid = highest_bidder !== null && highest_bidder % 2 !== player % 2;
   const theyWouldWin = theyHaveBid && winsGame(winning_bid, {scores, player: highest_bidder});
-  return winsGame(bid, view) && (theyWouldWin || leftoversLoseGame('4', view));
+  const otherwise = highest_bidder === (player + 2) % 4 ? winning_bid : '4';
+  return winsGame(bid, view) && (theyWouldWin || leftoversLoseGame(otherwise, view));
 }
 
 /** Whether a hand makes a bid however the other cards are dealt. */
@@ -273,22 +277,27 @@ export function chanceToMake(bid, hand, trump, {scores, player}) {
   return made / PLAYED_DEALS;
 }
 
-/** The trumps that could be best for a bid. The tricks in total are only a rough guide, so this has every one that's close. */
-function closeTrumps(bid, hand) {
-  const jacks = SUITS.filter(trump => hand.includes('j' + trump));
-  // Without the right jack, a bid of 12 and up nearly always fails unless the others fold
-  const possible = bids.value(bid) >= 12 && jacks.length > 0 ? jacks : SUITS;
+/** Every trump that could be the best one for a hand. */
+function closeTrumps(hand) {
   const tricks = trump => expectedTricks(hand, {trump, modifier: null});
-  const most = Math.max(...possible.map(tricks));
-  return possible.filter(trump => tricks(trump) >= most - CLOSE_TRICKS);
+  const most = Math.max(...SUITS.map(tricks));
+  return SUITS.filter(trump => tricks(trump) >= most - CLOSE_TRICKS);
 }
 
 /** The trump that a hand would choose for a bid. chance gives the chance of making a bid with a trump. */
 function bestTrump(bid, hand, chance) {
   const sure = SUITS.find(trump => cannotFail(bid, hand, trump));
   if (sure) return sure;
-  const close = closeTrumps(bid, hand);
+  const close = closeTrumps(hand);
   return close.length === 1 ? close[0] : highest(close, trump => chance(bid, trump));
+}
+
+/** The safest of these bids, from high to low. If several are about as safe, it's the one that costs the least to miss. */
+function safestBid(options, chance) {
+  const best = Math.max(...options.map(chance));
+  // If they can't fail, the highest is the hardest to outbid
+  if (best === 1) return options.find(bid => chance(bid) === 1);
+  return lowest(options.filter(bid => chance(bid) >= best - CLOSE_CHANCES), bid => Math.max(bids.value(bid), 6));
 }
 
 /** Makes the highest bid that the hand is worth to this bot, or passes if that isn't enough to beat the bids so far. */
@@ -311,20 +320,24 @@ function chooseBid(view, settings) {
     if (!(bid in settings.sweepChance) || mostTricks < SWEEP_TRICKS) return false;
     const needed = Math.min(MAX_SWEEP_CHANCE, settings.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold(bid));
     // If any trump is good enough, so is the one that the bot would choose, since that has an even better chance
-    return closeTrumps(bid, hand).some(trump => sweepChance(hand, trump, bid === '12') >= needed);
+    return closeTrumps(hand).some(trump => sweepChance(hand, trump, bid === '12') >= needed);
   };
   const isSure = bid => bid !== 'pass' && (bids.modifier(bid) === null ? SUITS : [null]).some(trump => cannotFail(bid, hand, trump));
-  const isLongShot = bid => chance(bid, trumpFor(bid)) < (isLastChance(bid, view) ? LAST_CHANCE : LONG_SHOT);
-  const isGood = bid => bid !== 'pass' && isWorthIt(bid) && (isSure(bid) || !isLongShot(bid));
-  // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
-  // since that's the hardest to outbid
-  let winning = moves.filter(bid => winsGame(bid, view) && (isSure(bid) || isGood(bid))).reverse();
+  const chanceFor = bid => (isSure(bid) ? 1 : Math.min(0.99, chance(bid, trumpFor(bid))));
+  const isGood = (bid, floor = LONG_SHOT) => bid !== 'pass' && isWorthIt(bid) && chanceFor(bid) >= floor;
+  // Moves are listed from low to high. If any would win the game, it's the safest that matters
+  const isLikely = bid => isSure(bid) || isGood(bid);
+  let winning = moves.filter(bid => winsGame(bid, view) && isLikely(bid)).reverse();
+  // A long shot is only worth it if no better bid would keep the other team from winning
+  if (winning.length === 0 && !moves.some(bid => !leftoversLoseGame(bid, view) && isLikely(bid))) {
+    winning = moves.filter(bid => isLastChance(bid, view) && isGood(bid, LAST_CHANCE)).reverse();
+  }
   if (partnerWinsGame(view)) {
     // A person would hate to lose the game because their partner took a winning bid from them
     winning = winning.filter(isSure);
     if (winning.length === 0) return 'pass';
   }
-  const good = winning.length > 0 ? highest(winning, bid => (isSure(bid) ? 1 : Math.min(0.99, chance(bid, trumpFor(bid))))) : moves.findLast(isGood);
+  const good = winning.length > 0 ? safestBid(winning, chanceFor) : moves.findLast(bid => isGood(bid));
   // A sure bid scores better than a risky trump bid of up to 12, but worse than a good 24. When far behind, that can be
   // a 24 that often fails, which won about as many games as the sure bid in simulations. A sure bid also isn't worth making
   // instead of one that would win the game, if the tricks left over could win it for the other team
