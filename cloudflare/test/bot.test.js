@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 
-import {BOT_NAMES, chooseMove, sweepChance} from '../src/bot.js';
+import {BOT_NAMES, chanceToMake, chooseMove, sweepChance} from '../src/bot.js';
 import {GAME_OVER, Game, ROUND_OVER} from '../src/game.js';
 
 const HAND = ['9d', 'td', 'qd', '9c', 'tc', 'qc'];
@@ -63,10 +63,12 @@ test('Lena bids more than the others, and Ole bids less', () => {
   assert.deepEqual(bids('jh jd ah kh qh as'), ['24', '24', '24', '24', '24']);
 });
 
-test('a sure high or low bid beats a risky trump bid, but Lena prefers a trump 4 to a sure 4', () => {
+test('a sure high or low bid beats a risky trump bid, but Lena prefers one that is worth more', () => {
   const ALL = ['3', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
   const bids = (hand, moves = ALL) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves}, [], name));
-  assert.deepEqual(bids('ad ah ac as jh 9d'), ['4h', '4', '4h', '4h', '4h']);
+  assert.deepEqual(bids('ad ah ac as jh 9h'), ['4h', '12', '4h', '4h', '4h']);
+  // Not one that is only worth as much
+  assert.deepEqual(bids('ad ah ac as jd tc', ['pass', '4h', '4']), ['4h', '4h', '4h', '4h', '4h']);
   assert.deepEqual(bids('ad kd ah ac as jh'), ['5h', '5h', '5h', '5h', '5h']);
   assert.deepEqual(bids('ad kd ah kh ac as'), ['6h', '6h', '6h', '6h', '6h']);
   assert.deepEqual(bids('9d td 9h th 9c 9s'), ['6l', '6l', '6l', '6l', '6l']);
@@ -76,40 +78,33 @@ test('a sure high or low bid beats a risky trump bid, but Lena prefers a trump 4
   assert.deepEqual(bids('ad ah ac as jh 9d', ['pass', '4', '5l', '5h', '5']).slice(1), ['4', '4', '4', '4']);
 });
 
-test('everyone but Ole, who needs better hands anyway, skips bids that are likelier to fail than not', () => {
-  const bids = (hand, moves, scores = [0, 0]) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: moves.split(' '), scores}, [], name));
-  // Even far behind, nobody bids 12 without the right jack
-  assert.ok(!bids('jd ah kh qh as ks', 'pass 4 5 6 12 24', [48, 20]).includes('12'));
-  // One nine isn't enough for 4, and two aren't enough for 6
-  assert.deepEqual(bids('9d td jd qd kh ks', 'pass 4l'), ['pass', 'pass', 'pass', 'pass', 'pass']);
-  assert.deepEqual(bids('9d td jd 9h th jh', 'pass 4l 6l').slice(1), ['4l', '4l', '4l', '4l']);
+test('the chance of making a bid', () => {
+  const chance = (bid, hand, scores = [0, 0]) => chanceToMake(bid, hand.split(' '), 'h', {player: 1, scores});
+  assert.equal(chance('4', 'jh jd ah kh as ks'), 1);
+  assert.equal(chance('12', 'jh ah 9h as ac 9c'), chance('12', 'jh ah 9h as ac 9c'));
+  // Opponents don't fold when that would lose the game. Player 1's team has the second score
+  assert.ok(chance('12', 'jh kh qh as ks ac') > chance('12', 'jh kh qh as ks ac', [20, 40]));
+  // Both jacks make up for a weak card or two
+  assert.ok(chance('12', 'jh jd qh ac tc 9d', [51, 40]) > 0.6);
 });
 
-test('Lena skips long shots', () => {
-  const ALL = ['pass', '4l', '4h', '4', '5l', '5h', '5', '6l', '6h', '6', '12', '24'];
-  const bid = (hand, moves = ALL, scores = [0, 0]) => choose({phase: 'bidding', hand: hand.split(' '), moves, scores}, [], 'Lena (bot)');
-  const TRUMP_ONLY = ['pass', '4', '5', '6', '12', '24'];
-  // Without the right jack, not even to win the game. Player 1's team has the second score
-  for (const scores of [[0, 0], [20, 40]]) {
-    assert.equal(bid('ah kh qh as ks ac', TRUMP_ONLY, scores), '4');
-    assert.equal(bid('jd ah kh qh as ks', TRUMP_ONLY, scores), '4');
+test('trump is worked out from how the hand would play when it is close', () => {
+  // By tricks in total, diamonds are slightly better, but they'd rarely be enough
+  assert.equal(choose({phase: 'trump', hand: 'ah kd as tc jh 9h'.split(' '), moves: ['d', 'h', 'c', 's']}), 'h');
+});
+
+test('nobody makes bids that are likelier to fail than not', () => {
+  const bids = (hand, moves, scores = [0, 0]) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: moves.split(' '), scores}, [], name));
+  const TRUMP_ONLY = 'pass 4 5 6 12 24';
+  // Nobody bids 12 without the right jack, even far behind or to win the game
+  for (const scores of [[0, 0], [48, 20], [20, 40]]) {
+    for (const hand of ['jd ah kh qh as ks', 'ah kh qh as ks ac']) assert.ok(!bids(hand, TRUMP_ONLY, scores).includes('12'));
   }
-  // With it, a 12 also needs the left jack, the ace with another trump, or four trumps
-  assert.equal(bid('jh kh qh as ks ac', TRUMP_ONLY), '4');
-  assert.equal(bid('jh kh qh th as ks', TRUMP_ONLY), '12');
-  assert.equal(bid('jh jd as ks ac 9c', TRUMP_ONLY), '12');
-  // Nobody folds when that would lose the game, so then it takes a better hand
-  assert.equal(bid('jh ah 9h as ac 9c', TRUMP_ONLY), '12');
-  assert.equal(bid('jh ah 9h as ac 9c', TRUMP_ONLY, [20, 40]), '4');
-  // A trump 4 on two trumps needs the right jack, or a good hand with the left one
-  assert.equal(bid('ah kh as ac 9c 9d', TRUMP_ONLY), 'pass');
-  assert.equal(bid('jh kh as ac 9c 9d', TRUMP_ONLY), '4');
-  assert.equal(bid('jd kh as ks ac 9d', TRUMP_ONLY), '4');
-  // High and low bids need two aces or nines for 4, and three for 5 and 6
-  const LOW_ONLY = ['pass', '4l', '5l', '6l'];
-  assert.equal(bid('9d td jd qd kh ks', LOW_ONLY), 'pass');
-  assert.equal(bid('9d td jd 9h th jh', LOW_ONLY), '4l');
-  assert.equal(bid('9d td jd 9h th 9c', LOW_ONLY), '6l');
+  // With it, the rest of the hand still has to be good enough, even for Lena
+  assert.equal(bids('jh kh qh as ks ac', TRUMP_ONLY)[1], '4');
+  assert.equal(bids('jh kh qh th as ks', TRUMP_ONLY)[1], '12');
+  // Only one nine
+  assert.deepEqual(bids('9d td jd qd kh ks', 'pass 4l'), ['pass', 'pass', 'pass', 'pass', 'pass']);
 });
 
 test('everyone bids 24 when it cannot fail', () => {
@@ -179,8 +174,12 @@ describe('following the score', () => {
 
   test('a sure bid is not worth losing the game over', () => {
     // At 51, the other team only needs one of the two tricks that a 4h leaves
-    assert.deepEqual(bids('ad ah ac as jh 9h', [51, 40]).slice(1), ['12', '12', '12', '12']);
-    assert.deepEqual(bids('ad ah ac as jh 9d', [40, 40]), ['4h', '4', '4h', '4h', '4h']);
+    assert.deepEqual(bids('ad ah ac as jh 9d', [51, 40]).slice(1), ['12', '12', '12', '12']);
+    assert.deepEqual(bids('ad ah ac as jh 9d', [40, 40]).slice(2), ['4h', '4h', '4h']);
+    // The same goes for a risky 4
+    assert.deepEqual(bids('qd ac jh jd tc 9h', [51, 40]).slice(1), ['12', '12', '12', '12']);
+    // But nobody bids 12 without the right jack
+    assert.ok(!bids('jd ah kh qh as ks', [51, 40]).includes('12'));
   });
 
   test('a 12 takes a better hand when ahead, and a worse one when behind', () => {
