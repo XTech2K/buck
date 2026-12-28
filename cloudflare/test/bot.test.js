@@ -213,10 +213,20 @@ describe('following the score', () => {
     assert.equal(over('qs ad jh kd ac js', 3, '6h', 'pass 6 12 24', [50, 45]), 'pass');
     assert.equal(over('qs ad jh kd ac js', 3, '4', 'pass 12 24', [50, 45]), '12');
     // A 5h would probably be made, and wouldn't leave enough tricks either
-    assert.equal(over('qc as ah ac jd kc', 0, '4', 'pass 5l 5h 5 6l 6h 6 12 24', [48, 40]), '5h');
-    assert.equal(over('qc as ah ac jd kc', 0, '4', 'pass 12 24', [48, 40]), '12');
+    assert.equal(over('as ah 9c ac qc kc', 0, '4', 'pass 5l 5h 5 6l 6h 6 12 24', [48, 40]), '5h');
+    assert.equal(over('as ah 9c ac qc kc', 0, '4', 'pass 12 24', [48, 40]), '12');
+    // That only puts off losing though, so a 12 with a better chance is worth more
+    assert.equal(over('ah as ad ks jd kh', 0, '4', 'pass 5l 5h 5 6l 6h 6 12 24', [48, 43]), '12');
     // Holding a jack doesn't rule out the other suits
     assert.equal(over('9d ad qd ts ac jh', 0, '4', 'pass 5 6 12 24', [50, 43]), '12');
+  });
+
+  test('a last chance is worth taking on a hand that would usually be too weak, except to Ole', () => {
+    const over = scores => BOT_NAMES.map(name => choose({
+      phase: 'bidding', hand: 'as js jc 9c th qd'.split(' '), moves: ['pass', '5', '6', '12', '24'], highest_bidder: 0, winning_bid: '4', scores,
+    }, [], name));
+    assert.deepEqual(over([50, 46]), ['pass', '12', '12', '12', '12']);
+    assert.ok(!over([0, 0]).includes('12'));
   });
 
   test('between bids that are about as safe, the one that costs less to miss is best', () => {
@@ -236,8 +246,9 @@ describe('following the score', () => {
     const hand = 'jd ah 9h as 9s tc';
     assert.deepEqual(bids(hand, [48, 48]), ['pass', '4', '4', '4', '4']);
     assert.deepEqual(bids(hand, [50, 48]), ['pass', '4', '4', '4', '4']);
-    // In the last of these, the two tricks left over could win it for the other team
-    for (const scores of [[0, 0], [48, 40], [40, 48], [51, 48]]) assert.deepEqual(bids(hand, scores), ['pass', '4', 'pass', 'pass', 'pass']);
+    // At 51, the two tricks left over could win it for the other team, but a 5 would win it first
+    assert.deepEqual(bids(hand, [51, 48]), ['pass', '5', '5', '5', '5']);
+    for (const scores of [[0, 0], [48, 40], [40, 48]]) assert.deepEqual(bids(hand, scores), ['pass', '4', 'pass', 'pass', 'pass']);
   });
 
   test('going along takes a better hand when ahead, and a worse one when behind', () => {
