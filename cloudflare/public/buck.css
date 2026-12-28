@@ -84,6 +84,11 @@ input {
 .scores thead th { color: var(--mist); font-weight: 400; font-size: .875rem; }
 .scores th small { color: var(--mist); font-weight: 400; }
 .scores .points { font-size: 1.35rem; font-weight: 700; }
+.scores .points strong { font-weight: inherit; }
+/* A total below zero. The paper keeps the red readable on the dark table. */
+.negative { display: inline-block; min-width: 2em; height: 2em; border: 2px solid; border-radius: 1em; background: var(--paper); color: var(--red); line-height: calc(2em - 4px); text-align: center; }
+/* As tall as a line of text, so that the rows don't change height */
+.scores .negative { min-width: 1.45em; height: 1.45em; padding: 0 .25em; line-height: calc(1.45em - 4px); vertical-align: top; }
 
 .table {
   display: grid;
@@ -217,7 +222,6 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 #history td:nth-child(n + 3) { vertical-align: middle; }
 #history .red, #history .missed { color: var(--red); }
 #history strong { font-size: 1.15rem; }
-#history .negative { display: inline-block; min-width: 2em; height: 2em; border: 2px solid; border-radius: 1em; line-height: calc(2em - 4px); }
 #game-end { margin-bottom: 1.25rem; text-align: center; }
 #winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 

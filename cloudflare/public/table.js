@@ -97,8 +97,9 @@ function drawScores(game) {
     // Says who is on a team that has a name of its own
     if (game.team_names[team] !== null) name.append(' ', el('small', '', playerNames(game, team)));
     name.scope = 'row';
-    row.append(name, el('td', '', over ? signed(game.round_points[team]) : ''),
-      el('td', '', game.taken[team]), el('td', 'points', game.scores[team]));
+    const points = el('td', 'points');
+    points.append(totalNode(game.scores[team]));
+    row.append(name, el('td', '', over ? signed(game.round_points[team]) : ''), el('td', '', game.taken[team]), points);
     return row;
   }));
   const bid = game.winning_bid && game.phase !== 'bidding'
@@ -120,7 +121,7 @@ function resultNode(game, {bidder, bid, trump, folded, made}) {
   return node;
 }
 
-/** A team's total. As on paper, one below zero is circled instead of having a minus sign. */
+/** A team's total. As on paper, one below zero is circled in red instead of having a minus sign. */
 function totalNode(score) {
   if (score >= 0) return el('strong', '', score);
   const node = el('strong', 'negative', -score);
