@@ -18,6 +18,36 @@ To play with fewer people, use Add bot in any empty seat, and choose which bot s
 
 To run the tests, run `npm test` in the `cloudflare` folder.
 
+### Testing in browsers
+`npm run test:browser` plays the game in simulated computers, phones and tablets. It's separate from `npm test` because it needs browsers, which this installs:
+
+```
+npx playwright install --with-deps chromium webkit
+```
+
+- `pages.test.js` opens every screen and pop-up on each device, including new pop-ups whose button has an id starting with `open-`.
+- `play.test.js` joins and plays games.
+- `helpers.js` has the tools for both, such as joining, adding bots and playing rounds.
+
+To test a specific change, add a file to `test/browser/` that uses the helpers:
+
+```js
+import {test} from 'node:test';
+import {playRounds, withBrowsers} from './helpers.js';
+
+withBrowsers('my change', context => {
+  test('what it should do', async () => {
+    const ann = await context.open('iphone'); // Any of the DEVICES in helpers.js
+    await ann.create('Ann');
+    await ann.startWithBots();
+    await playRounds([ann]);
+    await ann.page.getByText('Something new').waitFor();
+  });
+});
+```
+
+Run it alone with `node --test test/browser/my-change.test.js`. Afterwards, keep it if it checks something that should stay true, and otherwise delete it. To save pictures too, set a folder for them, such as `SCREENSHOTS=/tmp/buck npm run test:browser`.
+
 ## Deploying
 Run `npx wrangler deploy` in the `cloudflare` folder, after logging in with `npx wrangler login`. Cloudflare can also deploy from GitHub whenever a branch is pushed. In its build settings, set the root directory to `cloudflare` and the build command to `npm test`.
 
