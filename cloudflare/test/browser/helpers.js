@@ -11,6 +11,7 @@ import {createTestHarness} from 'wrangler';
 
 const CONFIG = fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url));
 const FAST = {BOT_MS: 50, READY_MS: 300}; // Shorter waits than the ones in room.js
+const TIME_LIMIT = 90_000; // For a whole group of tests, so that a page that freezes can't hang them
 const SCREENSHOTS = process.env.SCREENSHOTS; // A folder to save them in, if they're wanted
 
 // The buttons and cards that a player can use now
@@ -36,7 +37,7 @@ export const DEVICES = {
  * A test also fails if any of its pages had an error. vars replaces the times in room.js.
  */
 export function withBrowsers(name, define, vars = {}) {
-  describe(name, () => {
+  describe(name, {timeout: TIME_LIMIT}, () => {
     const engines = {};
     let players = [];
     const context = {
@@ -44,9 +45,10 @@ export function withBrowsers(name, define, vars = {}) {
       async open(device = 'computer', {init, ...options} = {}) {
         const {engine, options: usual, init: deviceInit} = DEVICES[device];
         engines[engine] ??= playwright[engine].launch();
-        const browser = await (await engines[engine]).newContext({...usual, ...options});
+        const settings = {...usual, ...options};
+        const browser = await (await engines[engine]).newContext(settings);
         for (const script of [deviceInit, init]) if (script) await browser.addInitScript(script);
-        const player = new Player(device, await browser.newPage(), context.url);
+        const player = new Player(device, await browser.newPage(), Boolean(settings.hasTouch));
         players.push(player);
         await player.page.goto(context.url);
         return player;
@@ -59,9 +61,11 @@ export function withBrowsers(name, define, vars = {}) {
     afterEach(async t => {
       const finished = players;
       players = [];
-      if (SCREENSHOTS) await Promise.all(finished.map((player, i) => player.screenshot(`${t.name} ${i + 1}`)));
+      const pictures = await Promise.allSettled(finished.map((player, i) => player.screenshot(`${t.name} ${i + 1}`)));
       await Promise.all(finished.map(player => player.page.context().close()));
       assert.deepEqual(finished.flatMap(player => player.errors), [], 'errors in the page');
+      // Last, since an error in the page says more about what went wrong
+      for (const {reason} of pictures) if (reason) throw reason;
     });
     after(async () => {
       // A browser that isn't installed never launched. The server still has to close, or the tests never exit
@@ -78,19 +82,21 @@ export function withBrowsers(name, define, vars = {}) {
 
 /** Someone with a browser of their own. page is the Playwright page, for anything without a method here. */
 class Player {
-  constructor(device, page, url) {
-    Object.assign(this, {device, page, url, errors: []});
+  constructor(device, page, touch) {
+    Object.assign(this, {device, page, touch, errors: []});
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => this.errors.push(`${device}: ${error.message}`));
     page.on('console', message => {
-      if (message.type() === 'error' && !this.capturing) this.errors.push(`${device}: ${message.text()} (${message.location().url})`);
+      // Playwright adds a style for screenshots, which the page's security policy blocks in WebKit
+      if (this.capturing && message.text().startsWith('Refused to apply a stylesheet')) return;
+      if (message.type() === 'error') this.errors.push(`${device}: ${message.text()} (${message.location().url})`);
     });
   }
 
   /** Clicks or taps, whichever suits the device. target is a selector or a locator. */
   async press(target, options) {
     const locator = typeof target === 'string' ? this.page.locator(target) : target;
-    await (DEVICES[this.device].options.hasTouch ? locator.tap(options) : locator.click(options));
+    await (this.touch ? locator.tap(options) : locator.click(options));
   }
 
   /** Creates a game, and returns its code. */
@@ -107,12 +113,12 @@ class Player {
     await this.press('#find button');
   }
 
-  /** Joins a game by its code. Seats count from 0. */
+  /** Joins a game by its code, or takes over from a bot if it has started. Seats count from 0. */
   async join(code, name, seat) {
     await this.find(code);
     await this.page.locator('#sit [name=name]').fill(name);
     await this.press(`[data-value=seat-${seat}]`);
-    await this.page.locator('.seats .you').waitFor();
+    await this.page.locator('.seats .you:visible, #game:visible').first().waitFor();
   }
 
   /** Puts bots in the empty seats, and starts the game. */
@@ -159,11 +165,14 @@ class Player {
   async screenshot(name) {
     if (!SCREENSHOTS) return;
     await mkdir(SCREENSHOTS, {recursive: true});
-    // Playwright adds a style that the page's security policy blocks in WebKit, which isn't the game's error
+    const file = `${name} ${this.device}.png`.replaceAll(' ', '-');
     this.capturing = true;
-    await this.page.screenshot({path: `${SCREENSHOTS}/${name} ${this.device}.png`.replaceAll(' ', '-')});
-    await sleep(50);
-    this.capturing = false;
+    try {
+      await this.page.screenshot({path: `${SCREENSHOTS}/${file}`});
+      await sleep(50);
+    } finally {
+      this.capturing = false;
+    }
   }
 }
 

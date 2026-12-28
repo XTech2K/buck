@@ -26,9 +26,10 @@ npm install
 npx playwright install --with-deps chromium webkit
 ```
 
-- `pages.test.js` opens every screen and pop-up on each device, including new pop-ups whose button has an id starting with `open-`.
+- `pages.test.js` opens every screen and pop-up on each device. It fails if there is a pop-up that it doesn't know how to open.
 - `play.test.js` joins and plays games.
-- `helpers.js` has the tools for both, such as joining, adding bots and playing rounds.
+- `ending.test.js` plays a whole game, to check the final score.
+- `helpers.js` has the tools for all of them, such as joining, adding bots and playing rounds.
 
 To test a specific change, add a file to `cloudflare/test/browser/` that uses the helpers:
 
