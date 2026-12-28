@@ -166,6 +166,9 @@ function drawHistory(game) {
   tbody.append(...rows.reverse());
   table.append(thead, tbody);
   body.replaceChildren(table);
+  if (game.history.some(round => round.scores.some(score => score < 0))) {
+    body.append(el('p', 'note', 'Scores are circled when a team is "in the hole" (has a negative score).'));
+  }
 }
 
 /** A button for adding or removing a bot. It isn't a submit button, since it can be inside the seating form. */

@@ -228,6 +228,8 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 #history td:nth-child(n + 3) { vertical-align: middle; }
 #history .red, #history .missed { color: var(--red); }
 #history strong { font-size: 1.15rem; }
+/* The usual color is for the dark background */
+#history .note { color: inherit; font-size: .875rem; }
 #game-end { margin-bottom: 1.25rem; text-align: center; }
 #winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 
