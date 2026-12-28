@@ -36,6 +36,6 @@ withBrowsers('playing', context => {
     await ann.page.getByText('There is no game with the code CCCC').waitFor();
     assert.ok(await ann.page.locator('#lobby').isVisible());
     // The browser reports the missing game itself
-    ann.errors = ann.errors.filter(error => !/404/.test(error));
+    ann.errors = ann.errors.filter(error => !(error.includes('404') && error.endsWith('/api/games/CCCC)')));
   });
 });

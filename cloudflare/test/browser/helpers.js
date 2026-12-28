@@ -13,6 +13,9 @@ const CONFIG = fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url));
 const FAST = {BOT_MS: 50, READY_MS: 300}; // Shorter waits than the ones in room.js
 const SCREENSHOTS = process.env.SCREENSHOTS; // A folder to save them in, if they're wanted
 
+// The buttons and cards that a player can use now
+const MOVES = '#actions button:enabled, #hand:not(.idle) button:not([aria-disabled=true])';
+
 const {devices} = playwright;
 /** WebKit is the engine behind Safari. These are still simulations, without a real phone's own menus. */
 export const DEVICES = {
@@ -61,8 +64,13 @@ export function withBrowsers(name, define, vars = {}) {
       assert.deepEqual(finished.flatMap(player => player.errors), [], 'errors in the page');
     });
     after(async () => {
-      for (const browser of Object.values(engines)) await (await browser).close();
-      await context.server.close();
+      // A browser that isn't installed never launched. The server still has to close, or the tests never exit
+      const launched = await Promise.allSettled(Object.values(engines));
+      try {
+        await Promise.all(launched.map(({value}) => value?.close()));
+      } finally {
+        await context.server.close();
+      }
     });
     define(context);
   });
@@ -75,7 +83,7 @@ class Player {
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => this.errors.push(`${device}: ${error.message}`));
     page.on('console', message => {
-      if (message.type() === 'error' && !this.capturing) this.errors.push(`${device}: ${message.text()}`);
+      if (message.type() === 'error' && !this.capturing) this.errors.push(`${device}: ${message.text()} (${message.location().url})`);
     });
   }
 
@@ -127,12 +135,16 @@ class Player {
 
   /** What this player can do now, as the values of the buttons and cards: a bid, a suit, a card, 'y', 'n', 'ready' or 'next'. */
   moves() {
-    return this.page.locator('#actions button:enabled, #hand:not(.idle) button:not([aria-disabled=true])')
-      .evaluateAll(buttons => buttons.map(button => button.dataset.value));
+    return this.page.locator(MOVES).evaluateAll(buttons => buttons.map(button => button.dataset.value));
   }
 
   rounds() {
     return this.page.locator('#history-rounds tbody tr').count();
+  }
+
+  /** Whether this player's page says that the game is over. */
+  gameOver() {
+    return this.page.locator('#game-end').evaluate(node => !node.hidden);
   }
 
   /** Checks that nothing on the page, or in an open pop-up, runs off the side of the screen. */
@@ -159,33 +171,38 @@ class Player {
 export const passing = moves => ['pass', 'y'].find(move => moves.includes(move)) ?? moves[0];
 
 /**
- * Plays for these players until done() returns true. choose picks one of a player's moves, and can be
+ * Plays for these players until done() returns true, and fails if the game ends first. choose picks one of a player's moves, and can be
  * replaced to steer the game, such as (moves, player) => moves.includes('24') ? '24' : passing(moves).
  */
 export async function playUntil(players, done, choose = passing, ms = 30_000) {
   const end = Date.now() + ms;
-  while (!await done()) {
+  for (;;) {
+    // Checked before done(), so that the end of the game can still be what done() is looking for
+    const over = (await Promise.all(players.map(player => player.gameOver()))).every(Boolean);
+    if (await done()) return;
+    if (over) throw new Error(`The game ended first, after ${await players[0].rounds()} rounds`);
     if (Date.now() > end) throw new Error('Timed out playing');
     for (const player of players) {
       const moves = await player.moves();
       if (!moves.length) continue;
       const move = choose(moves, player);
+      assert.ok(moves.includes(move), `choose picked ${move}, but the moves are ${moves.join(', ')}`);
       const target = player.page.locator(`#actions [data-value="${move}"], #hand [data-value="${move}"]`);
-      const before = await player.page.locator('#game').innerHTML();
       try {
         await player.press(target, {timeout: 1000});
       } catch (error) {
-        // The countdown to a deal, or a bot answering first, can take a button away. One that's still there should work
+        // The countdown to a deal can end first, which takes the button away. One that's still there should work
         if ((await player.moves()).includes(move)) throw error;
         continue;
       }
-      await player.until(html => document.getElementById('game').innerHTML !== html, before);
+      // Someone else's move can change the table first, so wait for this player's own moves to change
+      await player.until(([selector, old]) => [...document.querySelectorAll(selector)].map(button => button.dataset.value).join() !== old, [MOVES, moves.join()]);
     }
     await sleep(10);
   }
 }
 
-/** Plays until this many more rounds are finished. */
+/** Plays until this many more rounds are finished. A game can end in only a few, so keep the count low. */
 export async function playRounds(players, count = 1, choose = passing) {
   const goal = await players[0].rounds() + count;
   await playUntil(players, async () => await players[0].rounds() >= goal, choose);

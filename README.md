@@ -19,9 +19,10 @@ To play with fewer people, use Add bot in any empty seat, and choose which bot s
 To run the tests, run `npm test` in the `cloudflare` folder.
 
 ### Testing in browsers
-`npm run test:browser` plays the game in simulated computers, phones and tablets. It's separate from `npm test` because it needs browsers, which this installs:
+`npm run test:browser` plays the game in simulated computers, phones and tablets. It's separate from `npm test` because it needs browsers. To install them, run this in the `cloudflare` folder:
 
 ```
+npm install
 npx playwright install --with-deps chromium webkit
 ```
 
@@ -29,7 +30,7 @@ npx playwright install --with-deps chromium webkit
 - `play.test.js` joins and plays games.
 - `helpers.js` has the tools for both, such as joining, adding bots and playing rounds.
 
-To test a specific change, add a file to `test/browser/` that uses the helpers:
+To test a specific change, add a file to `cloudflare/test/browser/` that uses the helpers:
 
 ```js
 import {test} from 'node:test';
@@ -41,12 +42,13 @@ withBrowsers('my change', context => {
     await ann.create('Ann');
     await ann.startWithBots();
     await playRounds([ann]);
-    await ann.page.getByText('Something new').waitFor();
+    // Pop-ups that are closed, such as the rules, are still in the page
+    await ann.page.getByText('Something new').filter({visible: true}).waitFor();
   });
 });
 ```
 
-Run it alone with `node --test test/browser/my-change.test.js`. Afterwards, keep it if it checks something that should stay true, and otherwise delete it. To save pictures too, set a folder for them, such as `SCREENSHOTS=/tmp/buck npm run test:browser`.
+Run it alone with `node --test test/browser/my-change.test.js` in the `cloudflare` folder. Afterwards, keep it if it checks something that should stay true, and otherwise delete it. To save pictures too, set a folder for them, such as `SCREENSHOTS=/tmp/buck npm run test:browser`.
 
 ## Deploying
 Run `npx wrangler deploy` in the `cloudflare` folder, after logging in with `npx wrangler login`. Cloudflare can also deploy from GitHub whenever a branch is pushed. In its build settings, set the root directory to `cloudflare` and the build command to `npm test`.
