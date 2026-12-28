@@ -2,9 +2,17 @@ import {newPlayerKey, playerCookie, playerKey} from './player.js';
 
 export {GameRoom} from './room.js';
 
-// Leaves out characters that are easily confused when read aloud or typed
-const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const CODE_LENGTH = 6;
+// Letters that are easy to say, hear and type. This leaves out:
+// - B, D, M, N, P, S, T and V, which were misheard at least 5% of the time in a study of spoken letters:
+//   https://aclanthology.org/H90-1075.pdf (Table 1)
+// - I, L and O, which look like other characters
+// - the other vowels, so that codes don't spell words
+// - digits, so that phones don't have to switch keyboards
+const CODE_CHARACTERS = 'CFGHJKQRWXYZ';
+const CODE_LENGTH = 4;
+
+// Codes used to be longer, and games that have one can still be played
+const OLD_CODE = /^[2-9A-HJKMNP-Z]{6}$/;
 
 /**
  * POST /api/games              Creates a game from {name}, and returns {code}
@@ -74,7 +82,8 @@ const normalize = code => code.trim().toUpperCase();
 /** The game with this code, or null if it isn't a possible code. */
 function findRoom(env, code) {
   const name = normalize(code);
-  if (name.length !== CODE_LENGTH || [...name].some(character => !CODE_CHARACTERS.includes(character))) return null;
+  const isNew = name.length === CODE_LENGTH && [...name].every(character => CODE_CHARACTERS.includes(character));
+  if (!isNew && !OLD_CODE.test(name)) return null;
   return env.GAMES.get(env.GAMES.idFromName(name));
 }
 

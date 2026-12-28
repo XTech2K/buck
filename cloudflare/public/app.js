@@ -2,6 +2,7 @@
 // says about the game.
 
 import {connect} from './connection.js';
+import {setUpInvite} from './invite.js';
 import {botButton, drawGame, el} from './table.js';
 
 const byId = id => document.getElementById(id);
@@ -22,7 +23,10 @@ function show(section) {
   for (const id of ['lobby', 'seating', 'game']) byId(id).hidden = id !== section;
   // The history belongs to a game that this player is no longer in
   if (section !== 'game') byId('history').close();
-  if (section !== 'seating') byId('rename').close();
+  if (section !== 'seating') {
+    byId('rename').close();
+    byId('invite').close();
+  }
   if (section === 'lobby') byId('bots').close();
 }
 
@@ -104,8 +108,7 @@ function drawSeating() {
   const full = !seats.includes(null);
   const open = seats.some(seat => seat?.away || seat?.bot);
   if (!started) {
-    byId('seating-help').textContent = 'Share this code or the page link with the other players. '
-      + 'Choose a seat on the same team as your partner. Partners sit across from each other, and turns go in seat order.';
+    byId('seating-help').textContent = 'Choose a seat on the same team as your partner. Partners sit across from each other, and turns go in seat order.';
     byId('seating-note').textContent = full ? '' : 'The game can start once all four seats are taken. You can fill empty seats with bots.';
   } else {
     byId('seating-help').textContent = open
@@ -113,6 +116,8 @@ function drawSeating() {
       : "This game has started and all four players are here. If someone drops out, you'll be able to take their seat.";
     byId('seating-note').textContent = 'Were you playing? Open this page in the browser you joined with to go straight back to your seat.';
   }
+  byId('open-invite').hidden = started;
+  if (started) byId('invite').close();
   byId('name-field').hidden = you !== null || (started && !open);
   // Browsers won't submit a form with an empty required field, even a hidden one, unless it's disabled
   byId('sit').elements.name.disabled = byId('name-field').hidden;
@@ -303,6 +308,7 @@ for (const popup of document.querySelectorAll('.popup')) {
 if (code) {
   byId('sit').elements.name.value = rememberedName();
   for (const element of document.querySelectorAll('.code')) element.textContent = code;
+  setUpInvite(code);
   sendMessage = connect(code, {
     onMessage: receive,
     onOnline(online) {

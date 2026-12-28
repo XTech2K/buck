@@ -31,3 +31,4 @@ Everything is in the `cloudflare` folder:
 - `src/game.js`, `src/bid.js` and `src/deck.js` are the rules.
 - `src/bot.js` is how bots choose their moves. They share their logic, and each one can have its own settings. The shared settings came from simulated games.
 - `wrangler.jsonc` is the Cloudflare configuration.
+- `public/invite.js` is the pop-up for sending the link and code to other players.

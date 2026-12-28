@@ -122,7 +122,7 @@ withServer('lobby', {}, context => {
     const ann = new Browser(context);
     const {status, body, headers} = await ann.create('  Ann   Lee ');
     assert.equal(status, 200);
-    assert.match(body.code, /^[2-9A-HJKMNP-Z]{6}$/);
+    assert.match(body.code, /^[CFGHJKQRWXYZ]{4}$/);
     assert.match(headers.get('Set-Cookie'), /^buck_player=[0-9a-f]{64}; .*HttpOnly; SameSite=Lax$/);
     assert.equal(headers.get('Cache-Control'), 'no-store');
 
@@ -139,6 +139,19 @@ withServer('lobby', {}, context => {
     for (const again of [await ann.create('Ann'), await ann.request(`/api/games/${body.code}`)]) {
       assert.ok(again.headers.get('Set-Cookie').startsWith(`${cookie}; `));
       assert.match(again.headers.get('Set-Cookie'), /Max-Age=31536000/);
+    }
+  });
+
+  test('games with an old, longer code can still be found', async () => {
+    const {GAMES} = await context.server.getWorker().getEnv();
+    const ann = new Browser(context);
+    await ann.create('Ann'); // Gives this browser its player key
+    await GAMES.get(GAMES.idFromName('B2M9TV')).create(ann.cookie.split('=')[1], 'Ann');
+    const found = await new Browser(context).request('/api/games/b2m9tv');
+    assert.deepEqual([found.status, found.body], [200, {code: 'B2M9TV'}]);
+    await ann.connect('B2M9TV');
+    for (const code of ['B2M9', 'KHRW2', 'KHRWOI']) {
+      assert.equal((await ann.request(`/api/games/${code}`)).status, 404);
     }
   });
 
