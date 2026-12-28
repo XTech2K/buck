@@ -56,6 +56,8 @@ input {
 .tagline { margin: .35rem 0 1.75rem; color: var(--mist); }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2rem; }
 .code { letter-spacing: .12em; color: var(--lamp); }
+.seating-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1rem; }
+.seating-top h1 { margin: 0; }
 .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .team { min-width: 0; padding: .75rem 1rem .25rem; background: var(--deep); border-radius: .75rem; }
 .team header { display: flex; justify-content: space-between; align-items: center; gap: .4rem 1rem; }
@@ -225,7 +227,23 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 #game-end { margin-bottom: 1.25rem; text-align: center; }
 #winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 
+/* The invite */
+#invite { width: min(26rem, calc(100% - 1.5rem)); }
+#invite p { margin: 0 0 .4rem; }
+#invite .big-code { margin-bottom: 1rem; line-height: 1.1; text-align: center; }
+.big-code small { display: block; }
+/* The margin makes up for the space after the last letter */
+.big-code .code { margin-right: -.12em; color: var(--lake); font-size: 3.25rem; }
+#invite-text { margin: 0 0 1rem; padding: .75rem .9rem; border-left: 4px solid var(--lamp); border-radius: .4rem; background: #efe8d4; white-space: pre-line; overflow-wrap: anywhere; }
+.invite-buttons { display: grid; gap: .6rem; }
+.invite-buttons :is(button, a) { display: grid; place-items: center; min-height: 3.25rem; border: 2px solid var(--lamp); border-radius: .4rem; font-size: 1.1rem; font-weight: 600; }
+.invite-buttons :is(.second, a) { border-color: var(--lake); background: transparent; color: var(--lake); text-decoration: none; }
+#invite #invite-status { margin: 0; color: var(--lake); font-weight: 600; text-align: center; }
+#invite-status:empty { display: none; }
+
 @media (max-width: 36rem) {
+  #open-invite { width: 100%; min-height: 3.25rem; font-size: 1.1rem; }
+
   /* Keeps the code and the buttons on one line on most phones */
   .bar { gap: .4rem .5rem; margin-bottom: .4rem; }
   .bar .row { gap: .3rem; }

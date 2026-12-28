@@ -24,6 +24,7 @@
       </form>
       <form id="find">
         <h2>Join a game</h2>
+        <!-- Older games have codes with 6 characters -->
         <label>Game code <input name="game" maxlength="6" autocomplete="off" autocapitalize="characters" required></label>
         <button>Find game</button>
       </form>
@@ -33,7 +34,10 @@
 
   <!-- Choosing a seat, both before the game starts and when taking over from someone -->
   <section id="seating" hidden>
-    <h1>Game <span class="code"></span></h1>
+    <div class="seating-top">
+      <h1>Game <span class="code"></span></h1>
+      <button id="open-invite" type="button">Invite players</button>
+    </div>
     <p id="seating-help"></p>
     <form id="sit">
       <label id="name-field">Your name <input name="name" maxlength="20" autocomplete="nickname" required></label>
@@ -80,6 +84,25 @@
       <p id="rename-help"></p>
       <button>Save</button>
     </form>
+  </dialog>
+
+  <!-- invite.js fills in the message, and shows the buttons that suit the device -->
+  <dialog id="invite" class="popup" aria-labelledby="invite-title">
+    <header>
+      <h2 id="invite-title">Invite players</h2>
+      <button type="button" class="quiet close">Close</button>
+    </header>
+    <div class="popup-body">
+      <p class="big-code"><small>Game code</small> <strong class="code"></strong></p>
+      <p>Send this to the other players:</p>
+      <blockquote id="invite-text"></blockquote>
+      <div class="invite-buttons">
+        <button id="invite-send" type="button">Send invite</button>
+        <button id="invite-copy" type="button">Copy invite</button>
+        <p id="invite-status" role="status"></p>
+        <a id="invite-email">Email it</a>
+      </div>
+    </div>
   </dialog>
 
   <!-- app.js fills in the list -->
