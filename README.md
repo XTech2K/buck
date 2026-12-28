@@ -29,5 +29,5 @@ Everything is in the `cloudflare` folder:
 - `src/worker.js` creates and finds games.
 - `src/room.js` runs one game: its seats, moves and connections. It describes the messages that browsers send and receive.
 - `src/game.js`, `src/bid.js` and `src/deck.js` are the rules.
-- `src/bot.js` is how bots choose their moves. Each bot can have its own logic. The normal thresholds came from simulated games.
+- `src/bot.js` is how bots choose their moves. They share their logic, and each one can have its own settings. The shared settings came from simulated games.
 - `wrangler.jsonc` is the Cloudflare configuration.

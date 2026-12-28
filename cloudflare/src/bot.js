@@ -64,8 +64,10 @@ const settingsFor = name => ({...SHARED, ...BOTS[name]});
 const SWEEP_DEALS = 200;
 // Hands that expect fewer tricks than this have next to no chance, so working it out would waste time
 const SWEEP_TRICKS = 3;
-// Nobody makes a bid with a lower chance than this, except a 12 or higher when a smaller bid would probably lose the game
+// Nobody makes a bid with a lower chance than this
 const LONG_SHOT = 0.5;
+// The same for a bid that may be the last chance to win. Passing wins about this often, since the other team can miss their bid
+const LAST_CHANCE = 0.25;
 const PLAYED_DEALS = 200;
 // How many tricks apart two trumps can be and still be worth comparing by playing them out
 const CLOSE_TRICKS = 0.3;
@@ -199,9 +201,15 @@ function leftoversLoseGame(bid, {scores, player}) {
   return theirs >= WINNING_SCORE && theirs > scores[player % 2] + bids.value(bid);
 }
 
-/** Whether a bid would win the game when a smaller one would leave the other team enough tricks to win it instead. */
+/**
+ * Whether a bid would win the game when the other team probably wins it otherwise, with the bid they already have or with the
+ * tricks that a 4 would leave them.
+ */
 function isLastChance(bid, view) {
-  return winsGame(bid, view) && bids.value(bid) >= 12 && leftoversLoseGame('4', view);
+  const {highest_bidder, winning_bid, player, scores} = view;
+  const theyHaveBid = highest_bidder !== null && highest_bidder % 2 !== player % 2;
+  const theyWouldWin = theyHaveBid && winsGame(winning_bid, {scores, player: highest_bidder});
+  return winsGame(bid, view) && (theyWouldWin || leftoversLoseGame('4', view));
 }
 
 /** Whether a hand makes a bid however the other cards are dealt. */
@@ -265,32 +273,32 @@ export function chanceToMake(bid, hand, trump, {scores, player}) {
   return made / PLAYED_DEALS;
 }
 
-/** The trump that a hand would choose for a bid. The tricks in total are only a rough guide, so close ones are played out. */
-function bestTrump(bid, hand, view) {
-  const sure = SUITS.find(trump => cannotFail(bid, hand, trump));
-  if (sure) return sure;
+/** The trumps that could be best for a bid. The tricks in total are only a rough guide, so this has every one that's close. */
+function closeTrumps(bid, hand) {
+  const jacks = SUITS.filter(trump => hand.includes('j' + trump));
+  // Without the right jack, a bid of 12 and up nearly always fails unless the others fold
+  const possible = bids.value(bid) >= 12 && jacks.length > 0 ? jacks : SUITS;
   const tricks = trump => expectedTricks(hand, {trump, modifier: null});
-  const most = Math.max(...SUITS.map(tricks));
-  const close = SUITS.filter(trump => tricks(trump) >= most - CLOSE_TRICKS);
-  return close.length === 1 ? close[0] : highest(close, trump => chanceToMake(bid, hand, trump, view));
+  const most = Math.max(...possible.map(tricks));
+  return possible.filter(trump => tricks(trump) >= most - CLOSE_TRICKS);
 }
 
-/** Whether a bid is likelier to fail than not. */
-function isLongShot(bid, hand, trump, view) {
-  if (bids.value(bid) >= 12) {
-    // Without the right jack, only the others folding or the partner having it could save the bid. People hate that in a partner
-    if (!hand.includes('j' + trump)) return true;
-    if (isLastChance(bid, view)) return false;
-  }
-  return chanceToMake(bid, hand, trump, view) < LONG_SHOT;
+/** The trump that a hand would choose for a bid. chance gives the chance of making a bid with a trump. */
+function bestTrump(bid, hand, chance) {
+  const sure = SUITS.find(trump => cannotFail(bid, hand, trump));
+  if (sure) return sure;
+  const close = closeTrumps(bid, hand);
+  return close.length === 1 ? close[0] : highest(close, trump => chance(bid, trump));
 }
 
 /** Makes the highest bid that the hand is worth to this bot, or passes if that isn't enough to beat the bids so far. */
 function chooseBid(view, settings) {
   const {hand, moves} = view;
-  const trumps = {};
-  const trumpFor = bid => (bids.modifier(bid) === null ? (trumps[bid] ??= bestTrump(bid, hand, view)) : null);
-  // With nothing to lose, every bot is as bold as it can be
+  // Playing out a bid takes a while, so it's only done once for each trump
+  const chances = {};
+  const chance = (bid, trump) => (chances[bid + ' ' + trump] ??= chanceToMake(bid, hand, trump, view));
+  const trumpFor = bid => (bids.modifier(bid) === null ? bestTrump(bid, hand, chance) : null);
+  // When it may be the last chance, every bot is as bold as it can be
   const bold = bid => boldness(view) * (isLastChance(bid, view) ? 1 : settings.scoreSense);
   // At 48 to 51, making a 4 can lose the game to the two tricks that are left over, so it isn't worth a weaker hand
   const eitherCouldWin = view.scores.every(score => score + 4 >= WINNING_SCORE) && !leftoversLoseGame('4', view);
@@ -300,11 +308,14 @@ function chooseBid(view, settings) {
     const modifier = bids.modifier(bid);
     if (modifier !== null) return expectedTricks(hand, {trump: null, modifier}) >= settings.highLowTricks[bids.value(bid)];
     if (mostTricks >= tricks[bid]) return true;
-    return bid in settings.sweepChance && mostTricks >= SWEEP_TRICKS && sweepChance(hand, trumpFor(bid), bid === '12')
-      >= Math.min(MAX_SWEEP_CHANCE, settings.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold(bid));
+    if (!(bid in settings.sweepChance) || mostTricks < SWEEP_TRICKS) return false;
+    const needed = Math.min(MAX_SWEEP_CHANCE, settings.sweepChance[bid] - SCORE_SHIFTS.sweepChance * bold(bid));
+    // If any trump is good enough, so is the one that the bot would choose, since that has an even better chance
+    return closeTrumps(bid, hand).some(trump => sweepChance(hand, trump, bid === '12') >= needed);
   };
   const isSure = bid => bid !== 'pass' && (bids.modifier(bid) === null ? SUITS : [null]).some(trump => cannotFail(bid, hand, trump));
-  const isGood = bid => bid !== 'pass' && isWorthIt(bid) && (isSure(bid) || !isLongShot(bid, hand, trumpFor(bid), view));
+  const isLongShot = bid => chance(bid, trumpFor(bid)) < (isLastChance(bid, view) ? LAST_CHANCE : LONG_SHOT);
+  const isGood = bid => bid !== 'pass' && isWorthIt(bid) && (isSure(bid) || !isLongShot(bid));
   // Moves are listed from low to high. If any would win the game, it's the safest that matters, and then the highest,
   // since that's the hardest to outbid
   let winning = moves.filter(bid => winsGame(bid, view) && (isSure(bid) || isGood(bid))).reverse();
@@ -313,7 +324,7 @@ function chooseBid(view, settings) {
     winning = winning.filter(isSure);
     if (winning.length === 0) return 'pass';
   }
-  const good = winning.length > 0 ? highest(winning, bid => (isSure(bid) ? 1 : Math.min(0.99, chanceToMake(bid, hand, trumpFor(bid), view)))) : moves.findLast(isGood);
+  const good = winning.length > 0 ? highest(winning, bid => (isSure(bid) ? 1 : Math.min(0.99, chance(bid, trumpFor(bid))))) : moves.findLast(isGood);
   // A sure bid scores better than a risky trump bid of up to 12, but worse than a good 24. When far behind, that can be
   // a 24 that often fails, which won about as many games as the sure bid in simulations. A sure bid also isn't worth making
   // instead of one that would win the game, if the tricks left over could win it for the other team
@@ -415,7 +426,7 @@ function chooseCard(view, played) {
 // How bots make each kind of move, by the phase of the game
 const MOVES = {
   bidding: chooseBid,
-  trump: view => bestTrump(view.winning_bid, view.hand, view),
+  trump: view => bestTrump(view.winning_bid, view.hand, (bid, trump) => chanceToMake(bid, view.hand, trump, view)),
   going_along: chooseGoingAlong,
   exchange: chooseExchange,
   playing: (view, settings, played) => chooseCard(view, played),

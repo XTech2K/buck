@@ -93,10 +93,20 @@ test('trump is worked out from how the hand would play when it is close', () => 
   assert.equal(choose({phase: 'trump', hand: 'ah kd as tc jh 9h'.split(' '), moves: ['d', 'h', 'c', 's']}), 'h');
 });
 
+test('a 12 goes by every trump that it could be made in', () => {
+  const sven = (hand, changes) => choose({hand: hand.split(' '), scores: [48, 45], highest_bidder: 0, winning_bid: '4', ...changes});
+  const bidding = {phase: 'bidding', moves: ['pass', '12']};
+  // Clubs look better by tricks in total, but only spades have their right jack
+  assert.equal(sven('as ks js ac qc 9c', bidding), '12');
+  assert.equal(sven('as ks js ac qc 9c', {phase: 'trump', moves: ['d', 'h', 'c', 's'], highest_bidder: 1, winning_bid: '12'}), 's');
+  // Clubs are likelier to take every trick, but spades make the others fold more
+  assert.equal(sven('as ks js jc tc jd', {...bidding, scores: [0, 0], winning_bid: '6'}), '12');
+});
+
 test('nobody makes bids that are likelier to fail than not', () => {
   const bids = (hand, moves, scores = [0, 0]) => BOT_NAMES.map(name => choose({phase: 'bidding', hand: hand.split(' '), moves: moves.split(' '), scores}, [], name));
   const TRUMP_ONLY = 'pass 4 5 6 12 24';
-  // Nobody bids 12 without the right jack, even far behind or to win the game
+  // Without the right jack, a 12 isn't likely enough, even far behind or to win the game
   for (const scores of [[0, 0], [48, 20], [20, 40]]) {
     for (const hand of ['jd ah kh qh as ks', 'ah kh qh as ks ac']) assert.ok(!bids(hand, TRUMP_ONLY, scores).includes('12'));
   }
@@ -178,8 +188,13 @@ describe('following the score', () => {
     assert.deepEqual(bids('ad ah ac as jh 9d', [40, 40]).slice(2), ['4h', '4h', '4h']);
     // The same goes for a risky 4
     assert.deepEqual(bids('qd ac jh jd tc 9h', [51, 40]).slice(1), ['12', '12', '12', '12']);
-    // But nobody bids 12 without the right jack
-    assert.ok(!bids('jd ah kh qh as ks', [51, 40]).includes('12'));
+    // Or for letting the other team make a bid that wins them the game
+    const over = (hand, scores) => choose({phase: 'bidding', hand: hand.split(' '), moves: ['pass', '5', '6', '12', '24'], scores, highest_bidder: 0, winning_bid: '4'});
+    assert.equal(over('ks ts jh ad qd jd', [48, 45]), '12');
+    assert.equal(over('9s td 9h ad qc jd', [48, 45]), 'pass');
+    // Even without the right jack, which is never worth it otherwise
+    assert.equal(over('9h qd ah 9d ad kd', [51, 42]), '12');
+    assert.equal(over('9h qd ah 9d ad kd', [0, 0]), 'pass');
   });
 
   test('a 12 takes a better hand when ahead, and a worse one when behind', () => {
