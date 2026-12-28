@@ -15,6 +15,7 @@
 
   <section id="lobby" hidden>
     <h1>Buck</h1>
+    <p class="tagline">A four-player card game born and raised in Minnesota.</p>
     <div class="choices">
       <form id="create">
         <h2>Start a new game</h2>
@@ -97,45 +98,58 @@
       <button type="button" class="quiet close">Close</button>
     </header>
     <div class="popup-body rules" tabindex="0" role="region" aria-labelledby="rules-title">
-      <p>Partners sit across from each other. Everyone gets six cards, from 9 up to ace. <strong>The first team to 52 points wins.</strong> If both get there in the same round, the higher score wins, and a tie keeps the game going.</p>
+      <h3>Where Buck comes from</h3>
+      <p>This game has been played for generations by families and friends around Montevideo and Wegdahl, Minnesota, and as their families spread out in the world, so did the game. We have always just called it Buck, but it might be good to refer to it as Minnesota Buck or Wegdahl Rules Buck to distinguish it from the better known Buck Euchre. Its rules are closer to the family of variants known as Bid Euchre.</p>
+
+      <h3>The basics</h3>
+      <p>Four people play, and partners sit across from each other. The deck has only 24 cards, from 9 up to ace in each suit. Everyone gets six cards, traditionally dealt three at a time.</p>
+      <p><strong>The first team to 52 points wins.</strong> If both teams get there in the same round, the higher score wins, and a tie keeps the game going.</p>
 
       <h3>Bidding</h3>
-      <p>Each player gets one turn to bid higher or pass, starting left of the dealer. The first player must bid.</p>
+      <p>A bid is how many of the six tricks you think your team can take. The player to the left of the dealer goes first. They are "<strong>under the gun</strong>": they can't pass, and must bid at least 3. Everyone else then gets one turn to bid higher or pass, and the dealer goes last.</p>
       <table>
         <thead><tr><th scope="col">Bid</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><th scope="row">3</th><td>3 of the 6 tricks, with trump. No folding.</td></tr>
+          <tr><th scope="row">3</th><td>3 tricks, with trump. The other team can't fold.</td></tr>
           <tr><th scope="row">4, 5, 6</th><td>That many tricks, with trump</td></tr>
-          <tr><th scope="row">4, 5, 6 High or Low</th><td>That many tricks, without trump. No folding.</td></tr>
+          <tr><th scope="row">4, 5, 6 High or Low</th><td>That many tricks, without trump. The other team can't fold.</td></tr>
           <tr><th scope="row">12</th><td>All 6 tricks without your partner, after swapping a card with them</td></tr>
           <tr><th scope="row">24</th><td>All 6 tricks without your partner or a swap</td></tr>
-          <tr><th scope="row">48</th><td>Hasenpfeffer: like 24, but only for the dealer, over a 24</td></tr>
+          <tr><th scope="row">48</th><td><strong>Hasenpfeffer</strong> (say "Hussenfeffer"): like 24, but only the dealer can bid it, and only over a 24</td></tr>
         </tbody>
       </table>
-      <p>At the same number, High beats Low, and trump beats both.</p>
+      <p>When bids have the same number, a regular (trump) bid beats both no-trump bids, and High beats Low.</p>
 
-      <h3>Before play</h3>
+      <h3>Bowers: the jacks that matter most</h3>
+      <p>Once trump is chosen, two jacks become the best cards in the game:</p>
       <ul>
-        <li>The winning bidder chooses trump, unless the bid is High or Low.</li>
-        <li>On a trump bid of 4 or more, each opponent goes along or folds. If either goes along, both play. If both fold, the bidders score their bid.</li>
-        <li>On a 12, the bidder and their partner each choose a card to swap, at the same time.</li>
+        <li>The <strong>right bower</strong> is the jack of trump. Nothing beats it.</li>
+        <li>The <strong>left bower</strong> is the other jack of the same color. It is second best, and it counts as a trump, not as its own suit.</li>
       </ul>
-
-      <h3>Playing</h3>
-      <ul>
-        <li>The bidder leads first. On High or Low, the player to the bidder's left does.</li>
-        <li>Follow the suit that was led if you can. Otherwise, play anything.</li>
-        <li>The best trump wins, or else the best card of the suit led. The winner leads next.</li>
-      </ul>
+      <p>For example, if hearts are trump, the jack of hearts is the right bower and the jack of diamonds is the left bower. If someone leads a heart, the left bower (jack of diamonds) follows suit. If someone leads a diamond, the left bower doesn't count as a diamond.</p>
       <table>
         <thead><tr><th scope="col">Suit</th><th scope="col">Best to worst</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Trump</th><td>J, other J of the same color, A, K, Q, 10, 9</td></tr>
+          <tr><th scope="row">Trump</th><td>Right bower, left bower, A, K, Q, 10, 9</td></tr>
           <tr><th scope="row">Other suits, and High</th><td>A, K, Q, J, 10, 9</td></tr>
           <tr><th scope="row">Low</th><td>9, 10, J, Q, K, A</td></tr>
         </tbody>
       </table>
-      <p>The other jack of the same color counts as a trump, not as its own suit.</p>
+      <p>High and Low have no trump, so they have no bowers. Jacks are ordinary cards.</p>
+
+      <h3>Before play</h3>
+      <ul>
+        <li><strong>Choosing trump:</strong> The winning bidder names the trump suit, unless the bid is High or Low.</li>
+        <li><strong>Going along:</strong> On a trump bid of 4 or more, each opponent chooses to go along or fold. If either goes along, both play. If both fold, the bidders score their bid without playing.</li>
+        <li><strong>Swapping on a 12:</strong> If the other team goes along, the bidder and their partner each pass one card face down, at the same time. The partner then sits out.</li>
+      </ul>
+
+      <h3>Playing</h3>
+      <ul>
+        <li>The winning bidder leads first, except on no trump (High or Low) bids. On High or Low bids, the player to the bidder's left leads first.</li>
+        <li>Follow the suit that was led if you can. Otherwise, play anything.</li>
+        <li>The best trump wins the trick, or else the best card of the suit led. The winner leads next.</li>
+      </ul>
 
       <h3>Scoring</h3>
       <p><strong>Both teams are scored at the end of every round</strong>, each on its own result:</p>
@@ -156,7 +170,7 @@
             <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
             <tbody>
               <tr><th scope="row">Takes tricks</th><td>1 for each trick</td></tr>
-              <tr><th scope="row">Takes none</th><td>Lose the bid, or 6 if that's more</td></tr>
+              <tr><th scope="row">Goes along but takes none</th><td>Lose the bid, or 6 if that's more</td></tr>
               <tr><th scope="row">Folds</th><td>0</td></tr>
             </tbody>
           </table>

@@ -19,7 +19,8 @@ body {
   font: 1rem/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
 
-main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+/* As tall as the screen, so that the footer is at the bottom of it even when there is little above */
+main { display: flex; flex-direction: column; max-width: 52rem; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.75rem; line-height: 1.15; margin: 0 0 1rem; }
 h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 p { max-width: 60ch; }
@@ -51,6 +52,8 @@ input {
 
 .error { background: var(--paper); color: var(--red); font-weight: 600; padding: .6rem .9rem; border-radius: .4rem; }
 .error:empty { display: none; }
+#lobby h1 { margin: 0; font-size: 2.75rem; }
+.tagline { margin: .35rem 0 1.75rem; color: var(--mist); }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2rem; }
 .code { letter-spacing: .12em; color: var(--lamp); }
 .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-bottom: 1rem; }
@@ -247,6 +250,7 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .bid .option { font-size: .875rem; }
 }
 
-.version { margin: 1.5rem 0 0; max-width: none; color: var(--mist); font-size: .75rem; text-align: center; }
+.version { margin: auto 0 0; padding-top: 1rem; color: var(--mist); font-size: .75rem; text-align: center; }
+.version::after { content: ""; display: block; width: 4rem; height: 4rem; margin: .5rem auto 0; background: url(mark.svg); }
 
 [hidden] { display: none !important; }
