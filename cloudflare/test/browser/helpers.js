@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {after, afterEach, before, describe} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fileURLToPath} from 'node:url';
 
 import * as playwright from 'playwright';
-import {createTestHarness} from 'wrangler';
 
-const CONFIG = fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url));
+import {createServer, findRoom} from '../server.js';
+
 const FAST = {BOT_MS: 50, READY_MS: 300}; // Shorter waits than the ones in room.js
 const TIME_LIMIT = 90_000; // For a whole group of tests, so that a page that freezes can't hang them
 const SCREENSHOTS = process.env.SCREENSHOTS; // A folder to save them in, if they're wanted
@@ -53,9 +52,13 @@ export function withBrowsers(name, define, vars = {}) {
         await player.page.goto(context.url);
         return player;
       },
+      /** Changes the score of a game that has started, such as to have it end soon. Players see it after the next move. */
+      async setScores(code, scores) {
+        await (await findRoom(context.server, code)).setScores(scores);
+      },
     };
     before(async () => {
-      context.server = createTestHarness({workers: [{configPath: CONFIG, vars: {...FAST, ...vars}}]});
+      context.server = createServer({...FAST, ...vars});
       context.url = (await context.server.listen()).url.origin;
     });
     afterEach(async t => {

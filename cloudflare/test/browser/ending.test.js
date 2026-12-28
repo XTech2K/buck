@@ -1,8 +1,8 @@
-// Plays a whole game, to check the final score and starting another game.
+// Plays the end of a game, to check the final score and starting another game.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {passing, playUntil, withBrowsers} from './helpers.js';
+import {playUntil, withBrowsers} from './helpers.js';
 
 withBrowsers('the end of a game', context => {
   test('the final score opens by itself, and leads to a new game', async () => {
@@ -12,9 +12,9 @@ withBrowsers('the end of a game', context => {
     await ann.page.getByText('Bob', {exact: true}).waitFor();
     await ann.startWithBots();
     await bob.page.locator('#game').waitFor();
-    // Bidding too high loses quickly
-    const reckless = (moves, player) => (player === ann && moves.includes('24') ? '24' : passing(moves));
-    await playUntil([ann, bob], () => ann.gameOver(), reckless, 60_000);
+    // Almost any round wins from here
+    await context.setScores(code, [51, 51]);
+    await playUntil([ann, bob], () => ann.gameOver());
     for (const player of [ann, bob]) {
       await player.page.locator('#history[open] #winners', {hasText: 'win!'}).waitFor();
       await player.checkFits('the final score');
@@ -25,4 +25,4 @@ withBrowsers('the end of a game', context => {
     assert.equal(first, second);
     assert.notEqual(first, code);
   });
-}, {BOT_MS: 1, READY_MS: 1});
+});
