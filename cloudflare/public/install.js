@@ -29,8 +29,8 @@ async function install() {
   await offer.prompt();
 }
 
-// Chrome and similar browsers send this when the game can be installed and isn't already. Chrome waits
-// until someone has spent about 30 seconds here, so it can also come while the pop-up is open
+// Chrome and similar browsers send this when the game can be installed and isn't already. It comes a
+// moment after the page loads, or later in some browsers, so the pop-up can already be open
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   setPrompt(event);
