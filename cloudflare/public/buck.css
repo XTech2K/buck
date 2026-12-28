@@ -247,6 +247,6 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 }
 
 .version { margin: auto 0 0; padding-top: 1rem; color: var(--mist); font-size: .75rem; text-align: center; }
-.version img { display: block; width: 4rem; margin: .5rem auto 0; }
+.version::after { content: ""; display: block; width: 4rem; height: 4rem; margin: .5rem auto 0; background: url(mark.svg); }
 
 [hidden] { display: none !important; }
