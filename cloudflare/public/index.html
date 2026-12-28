@@ -4,9 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Buck</title>
+  <meta name="theme-color" content="#1d3b4c">
   <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="buck.css">
   <script type="module" src="app.js"></script>
+  <script type="module" src="install.js"></script>
 </head>
 <body>
 <main>
@@ -28,7 +32,10 @@
         <button>Find game</button>
       </form>
     </div>
-    <p><button type="button" class="quiet open-rules">Rules</button></p>
+    <p class="row">
+      <button type="button" class="quiet open-rules">Rules</button>
+      <button id="open-install" type="button" class="quiet" hidden>Install the app</button>
+    </p>
   </section>
 
   <!-- Choosing a seat, both before the game starts and when taking over from someone -->
@@ -89,6 +96,49 @@
       <button type="button" class="quiet close">Close</button>
     </header>
     <div class="popup-body" id="bot-list"></div>
+  </dialog>
+
+  <!-- install.js shows only the steps for this device, and the button if the browser can install the game itself -->
+  <dialog id="install" class="popup" aria-labelledby="install-title">
+    <header>
+      <h2 id="install-title">Install Buck</h2>
+      <button type="button" class="quiet close">Close</button>
+    </header>
+    <div class="popup-body">
+      <p>Get Buck its own icon, and play without the browser's bars. You still need to be online.</p>
+      <p><button id="install-now" type="button" hidden>Install now</button></p>
+      <section data-device="ios">
+        <h3>iPhone or iPad</h3>
+        <ol>
+          <li>Tap the Share button. In Safari, you may need to tap the page menu or <strong>•••</strong> first.</li>
+          <li>Choose <strong>Add to Home Screen</strong>. You may need to scroll down to find it.</li>
+          <li>If you see <strong>Open as Web App</strong>, leave it on. Then tap <strong>Add</strong>.</li>
+        </ol>
+        <p>Links to games open in the browser, not in the app. To join a game in the app, type its code there.</p>
+      </section>
+      <section data-device="android">
+        <h3>Android</h3>
+        <ol>
+          <li>Open this page in Chrome, and tap the <strong>⋮</strong> menu.</li>
+          <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+          <li>Tap <strong>Install</strong>.</li>
+        </ol>
+      </section>
+      <section data-device="mac">
+        <h3>Mac</h3>
+        <ul>
+          <li><strong>Safari:</strong> in the File menu, choose <strong>Add to Dock</strong>.</li>
+          <li><strong>Chrome:</strong> in the <strong>⋮</strong> menu, choose <strong>Cast, Save, and Share</strong>, then <strong>Install page as app</strong>.</li>
+        </ul>
+      </section>
+      <section data-device="computer">
+        <h3>Windows and other computers</h3>
+        <ul>
+          <li><strong>Chrome:</strong> in the <strong>⋮</strong> menu, choose <strong>Cast, Save, and Share</strong>, then <strong>Install page as app</strong>.</li>
+          <li><strong>Edge:</strong> in the <strong>•••</strong> menu, look for <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</li>
+        </ul>
+      </section>
+    </div>
   </dialog>
 
   <!-- These describe what src/game.js and src/bid.js do, so change them together -->
