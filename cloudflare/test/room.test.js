@@ -2,11 +2,9 @@
 import assert from 'node:assert/strict';
 import {after, before, describe, test} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fileURLToPath} from 'node:url';
 
-import {createTestHarness} from 'wrangler';
+import {createServer, findRoom} from './server.js';
 
-const CONFIG = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url));
 const NAMES = ['Ann', 'Bob', 'Cy', 'Di'];
 const BOTS = [null, 'Ole (bot)', 'Lena (bot)', 'Sven (bot)']; // One to add to each seat
 
@@ -15,7 +13,7 @@ function withServer(name, vars, define) {
   describe(name, () => {
     const context = {};
     before(async () => {
-      context.server = createTestHarness({workers: [{configPath: CONFIG, vars}]});
+      context.server = createServer(vars);
       context.url = (await context.server.listen()).url.origin;
     });
     after(async () => {
@@ -576,6 +574,21 @@ withServer('countdown to the next deal', {READY_MS: 600}, context => {
     assert.equal(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), null);
     assert.deepEqual([ann.state.game.phase, ann.state.deal.ready], ['round_over', [false, true, false, false]]);
     await everyone([ann, cy], state => state.game.phase === 'bidding' && state.game.dealer === 1);
+  });
+});
+
+withServer('countdown on a slow server', {READY_MS: 15}, context => {
+  test('a bot still deals when the countdown ends while the round is being saved', async () => {
+    const {code, browsers: [ann, bob, cy, di]} = await startedGame(context);
+    for (const [browser, action, value] of [
+      [bob, 'bidding', '4'], [cy, 'bidding', 'pass'], [di, 'bidding', 'pass'], [ann, 'bidding', 'pass'], [bob, 'trump', 'h'],
+    ]) assert.equal(await browser.send({type: 'move', action, value}), null);
+    // The next dealer is a bot by the time that the round ends
+    await bob.send({type: 'leave'});
+    assert.equal(await ann.send({type: 'addBot', seat: 1, name: 'Ole (bot)'}), null);
+    await (await findRoom(context.server, code)).slowDown(10);
+    for (const browser of [ann, cy]) assert.equal(await browser.send({type: 'move', action: 'going_along', value: 'n'}), null);
+    await everyone([ann, cy], state => state.game.phase !== 'round_over' && state.game.dealer === 1);
   });
 });
 

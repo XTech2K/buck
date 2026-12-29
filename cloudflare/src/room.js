@@ -277,40 +277,42 @@ export class GameRoom extends DurableObject {
   }
 
   #save(room, {used = true} = {}) {
-    if (used) room.usedAt = Date.now();
-    this.#updateDeal(room);
-    this.#scheduleBot(room);
+    // Read only once. If a countdown ended between two readings, neither would act on it, and the game would wait
+    const now = Date.now();
+    if (used) room.usedAt = now;
+    this.#updateDeal(room, now);
+    this.#scheduleBot(room, now);
     this.ctx.storage.kv.put('room', room);
-    const times = room.players.filter(player => player && !player.bot).map(player => this.#awayAt(player)).filter(time => time > Date.now());
+    const times = room.players.filter(player => player && !player.bot).map(player => this.#awayAt(player)).filter(time => time > now);
     if (room.botAt) times.push(room.botAt);
-    if (room.deal && room.deal.endsAt > Date.now()) times.push(room.deal.endsAt);
+    if (room.deal && room.deal.endsAt > now) times.push(room.deal.endsAt);
     // This isn't awaited, but replies are held back until it has been stored
     this.ctx.storage.setAlarm(Math.min(...times, room.usedAt + this.expireMs));
   }
 
   /** Starts the countdown when a round ends, and deals for a bot as soon as it can. */
-  #updateDeal(room) {
+  #updateDeal(room, now) {
     const game = room.game && Game.load(room.game);
     if (game?.phase !== ROUND_OVER) {
       room.deal = null;
       return;
     }
-    room.deal ??= {ready: [false, false, false, false], endsAt: Date.now() + this.readyMs};
+    room.deal ??= {ready: [false, false, false, false], endsAt: now + this.readyMs};
     const dealer = game.nextDealer();
-    if (!room.players[dealer].bot || !canDeal(room, dealer)) return;
+    if (!room.players[dealer].bot || !canDeal(room, dealer, now)) return;
     changeGame(room, game => game.startNextRound());
     room.deal = null;
   }
 
   /** Decides when the next bot moves, keeping the time if a bot is already about to. */
-  #scheduleBot(room) {
+  #scheduleBot(room, now) {
     const game = room.game && Game.load(room.game);
     if (!game || botToMove(room, game) === undefined) {
       room.botAt = null;
       return;
     }
     // A finished trick stays on the table until the next card, so leave longer to look at it
-    room.botAt ??= Date.now() + this.botMs * (game.showingLastTrick() ? 2 : 1);
+    room.botAt ??= now + this.botMs * (game.showingLastTrick() ? 2 : 1);
   }
 
   #sockets(key) {
@@ -428,8 +430,8 @@ function isReady(room, seat) {
 }
 
 /** Whether the next dealer can deal, because everyone else is ready or the countdown has ended. */
-function canDeal(room, dealer) {
-  return Date.now() >= room.deal.endsAt || room.players.every((player, seat) => seat === dealer || isReady(room, seat));
+function canDeal(room, dealer, now = Date.now()) {
+  return now >= room.deal.endsAt || room.players.every((player, seat) => seat === dealer || isReady(room, seat));
 }
 
 /** The seat of a bot that can move now, or undefined. */
