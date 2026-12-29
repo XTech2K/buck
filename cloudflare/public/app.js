@@ -1,13 +1,16 @@
 // Shows the lobby, the seats or the card table, depending on the page address and what the server
 // says about the game.
 
+import {celebrate, planCelebration} from './celebrate.js';
 import {connect} from './connection.js';
 import {setUpInvite} from './invite.js';
 import {botButton, drawGame, el} from './table.js';
 
 const byId = id => document.getElementById(id);
 const errorLine = byId('error');
-const code = new URLSearchParams(location.search).get('game')?.trim().toUpperCase();
+const address = new URLSearchParams(location.search);
+const code = address.get('game')?.trim().toUpperCase();
+const demo = code ? null : address.get('celebrate'); // See demo.js
 
 let sendMessage = null;
 let state = null;
@@ -97,6 +100,7 @@ function draw() {
   if (playing && state.game.winning_team !== null && !endShown) {
     endShown = true;
     if (!byId('history').open) byId('history').showModal();
+    celebrate(planCelebration(state.game));
   }
   document.title = (state.game?.moves.length ? 'Your turn: ' : '') + 'Buck game ' + code;
   // Drawing replaces the buttons, so put keyboard users back where they were
@@ -273,6 +277,7 @@ byId('leave').addEventListener('click', () => {
 window.addEventListener('pageshow', event => { if (event.persisted && leaving) location.reload(); });
 
 byId('next-game').addEventListener('click', async event => {
+  if (demo !== null) return location.reload();
   const button = event.currentTarget;
   // The usual place for errors is behind the pop-up
   const error = byId('next-game-error');
@@ -332,4 +337,5 @@ if (code) {
   });
 } else {
   show('lobby');
+  if (demo !== null) import('./demo.js').then(({showDemo}) => showDemo(demo));
 }

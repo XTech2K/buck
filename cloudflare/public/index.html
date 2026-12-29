@@ -261,11 +261,13 @@
     <div class="popup-body" tabindex="0" role="region" aria-labelledby="history-title">
       <div id="game-end" hidden>
         <p id="winners"></p>
+        <p id="scribble"></p>
         <button id="next-game" type="button">New game</button>
         <p class="error" id="next-game-error" role="alert"></p>
       </div>
       <div id="history-rounds"></div>
     </div>
+    <canvas id="celebration" aria-hidden="true" hidden></canvas>
   </dialog>
 
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
