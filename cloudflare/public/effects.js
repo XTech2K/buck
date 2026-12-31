@@ -66,7 +66,11 @@ export function playEffect(name, popup, canvas) {
     if (draw.tap?.(event.clientX, event.clientY) && !event.target.closest('button')) ignoreClick = true;
   }, {capture: true, signal});
   // Swatting a mosquito beside the card shouldn't close it
-  popup.addEventListener('click', event => { if (ignoreClick) event.stopImmediatePropagation(); }, {capture: true, signal});
+  popup.addEventListener('click', event => {
+    // Clicks from the keyboard have no detail, and no pointerdown before them
+    if (ignoreClick && event.detail > 0) event.stopImmediatePropagation();
+    ignoreClick = false;
+  }, {capture: true, signal});
 
   let last = null;
   let time = 0;

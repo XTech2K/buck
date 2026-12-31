@@ -53,6 +53,26 @@ withBrowsers('celebrations', context => {
     await player.page.locator('#history').waitFor({state: 'hidden'});
   });
 
+  test('the keyboard works after swatting a mosquito', async () => {
+    const player = await open('computer', 'mosquitoes');
+    // They wander, so press all over the screen until a click is held back, which means that one was hit
+    await player.until(() => {
+      const target = document.getElementById('winners');
+      for (let clientX = 0; clientX < innerWidth; clientX += 40) {
+        for (let clientY = 0; clientY < innerHeight; clientY += 40) {
+          let arrived = false;
+          target.addEventListener('click', () => { arrived = true; }, {once: true});
+          target.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, clientX, clientY}));
+          target.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1, clientX, clientY}));
+          if (!arrived) return true;
+        }
+      }
+      return false;
+    });
+    await player.page.locator('#history .close').press('Enter');
+    await player.page.locator('#history').waitFor({state: 'hidden'});
+  });
+
   test('nothing moves for people who ask for less motion', async () => {
     const player = await open('computer', 'fireworks', {reducedMotion: 'reduce'});
     assert.equal(await player.page.evaluate(() => document.getAnimations().length), 0);
