@@ -3,6 +3,7 @@
 
 import {penNode, planCelebration} from './celebrate.js';
 import {drawHand} from './hand.js';
+import {drawSqueezed} from './squeeze.js';
 
 const RANKS = {9: ['9', 'Nine'], t: ['10', 'Ten'], j: ['J', 'Jack'], q: ['Q', 'Queen'], k: ['K', 'King'], a: ['A', 'Ace']};
 const SUITS = {
@@ -353,10 +354,7 @@ function bidLadder(moves, send) {
     }
     return column;
   }));
-  const nodes = moves.includes('pass') ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : [];
-  nodes[0]?.classList.add('pass');
-  nodes.push(ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.'));
-  return nodes;
+  return [ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.')];
 }
 
 let countdown = null;
@@ -395,19 +393,24 @@ function drawActions(game, deal, send) {
     }
   }
   document.getElementById('actions').replaceChildren(...buttons);
+  // Next to the prompt, which is always short when it's this player's turn to bid
+  const pass = game.phase === 'bidding' && game.moves.includes('pass');
+  document.getElementById('pass').replaceChildren(...(pass ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : []));
 }
 
 /** Draws a game that this player has a seat in. send is called with the message for each move, and chooseBot with a seat to add a bot to. */
 export function drawGame({game, seats, deal}, send, chooseBot) {
-  drawScores(game);
   drawHistory(game);
-  drawTable(game, seats, chooseBot);
-  drawActions(game, deal, send);
-  drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
-  // Only changes to the text are read out by screen readers
-  const line = document.getElementById('status');
-  const text = describe(game, deal);
-  if (line.textContent !== text) line.textContent = text;
-  const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
-  line.classList.toggle('yours', yours);
+  drawSqueezed(game, () => {
+    drawScores(game);
+    drawTable(game, seats, chooseBot);
+    drawActions(game, deal, send);
+    drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
+    // Only changes to the text are read out by screen readers
+    const line = document.getElementById('status');
+    const text = describe(game, deal);
+    if (line.textContent !== text) line.textContent = text;
+    const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
+    line.classList.toggle('yours', yours);
+  });
 }
