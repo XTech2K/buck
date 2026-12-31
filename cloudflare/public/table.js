@@ -1,6 +1,7 @@
 // Draws the card table from what the server says this player can see. The server decides what is
 // allowed: 'moves' lists every legal move for this player.
 
+import {penNode, planCelebration} from './celebrate.js';
 import {drawHand} from './hand.js';
 
 const RANKS = {9: ['9', 'Nine'], t: ['10', 'Ten'], j: ['J', 'Jack'], q: ['Q', 'Queen'], k: ['K', 'King'], a: ['A', 'Ace']};
@@ -130,12 +131,13 @@ function totalNode(score) {
   return node;
 }
 
-/** Every finished round, newest first, with each team's total after that round. Once the game is over, the winners go above. */
-function drawHistory(game) {
+/** Every finished round, newest first, with each team's total after that round. Once the game is over, the winners go above and the final score gets pen marks. */
+export function drawHistory(game, celebration = game.winning_team === null ? null : planCelebration(game)) {
   const over = game.winning_team !== null;
   document.getElementById('history-title').textContent = over ? 'Final score' : 'Score history';
   document.getElementById('game-end').hidden = !over;
   document.getElementById('winners').textContent = over ? teamNames(game, game.winning_team) + ' win!' : '';
+  document.getElementById('scribble').textContent = celebration?.note ?? '';
   const body = document.getElementById('history-rounds');
   if (game.history.length === 0) {
     body.replaceChildren(el('p', '', 'No rounds have been finished yet.'));
@@ -150,12 +152,14 @@ function drawHistory(game) {
     return cell;
   }));
   const rows = game.history.map((round, i) => {
-    const row = el('tr');
+    const final = over && i === game.history.length - 1;
+    const row = el('tr', final ? 'final' : '');
     const number = el('th', '', i + 1);
     number.scope = 'row';
     row.append(number, resultNode(game, round), ...teams.map(team => {
       const cell = el('td');
       cell.append(totalNode(round.scores[team]));
+      if (final) cell.append(penNode(team === game.winning_team ? celebration.winner : celebration.loser));
       return cell;
     }));
     return row;

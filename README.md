@@ -29,6 +29,7 @@ npx playwright install --with-deps chromium webkit
 - `pages.test.js` opens every screen and pop-up on each device. It fails if there is a pop-up that it doesn't know how to open.
 - `play.test.js` joins and plays games.
 - `ending.test.js` plays the end of a game, to check the final score.
+- `celebrate.test.js` plays every celebration of the final score.
 - `helpers.js` has the tools for all of them, such as joining, adding bots and playing rounds.
 
 To test a specific change, add a file to `cloudflare/test/browser/` that uses the helpers:
@@ -51,6 +52,9 @@ withBrowsers('my change', context => {
 
 Run it alone with `node --test test/browser/my-change.test.js` in the `cloudflare` folder. Afterwards, keep it if it checks something that should stay true, and otherwise delete it. To save pictures too, set a folder for them, such as `SCREENSHOTS=/tmp/buck npm run test:browser`.
 
+## Trying out the final score
+See [CELEBRATIONS.md](CELEBRATIONS.md) for how to see the end of a game without playing one. It has spoilers.
+
 ## Deploying
 Run `npx wrangler deploy` in the `cloudflare` folder, after logging in with `npx wrangler login`. Cloudflare can also deploy from GitHub whenever a branch is pushed. In its build settings, set the root directory to `cloudflare` and the build command to `npm test`.
 
@@ -64,4 +68,5 @@ Everything is in the `cloudflare` folder:
 - `src/game.js`, `src/bid.js` and `src/deck.js` are the rules.
 - `src/bot.js` is how bots choose their moves. They share their logic, and each one can have its own settings. The shared settings came from simulated games.
 - `wrangler.jsonc` is the Cloudflare configuration.
+- `public/celebrate.js` and `public/effects.js` celebrate the final score. `demo.js` shows it without a game.
 - `public/invite.js` is the pop-up for sending the link and code to other players.

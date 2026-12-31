@@ -1,3 +1,5 @@
+@font-face { font-family: "Gochi Hand"; src: url(gochi-hand.woff2) format("woff2"); font-display: swap; }
+
 :root {
   --lake: #1d3b4c;
   --deep: #142b38;
@@ -7,6 +9,7 @@
   --mist: #b9cdd6;
   --lamp: #f2b544;
   --red: #b8292f;
+  --pen: #2546b0;
 }
 
 * { box-sizing: border-box; }
@@ -231,7 +234,19 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 /* The usual color is for the dark background */
 #history .note { color: inherit; font-size: .875rem; }
 #game-end { margin-bottom: 1.25rem; text-align: center; }
-#winners { margin: 0 0 .75rem; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+#winners { margin: 0; max-width: none; color: var(--lake); font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* The celebration of the final score. The marks are in blue, since a red circle means a score below zero */
+#scribble { margin: .15rem auto .55rem; max-width: none; color: var(--pen); font: 1.75rem/1.1 "Gochi Hand", "Bradley Hand", cursive; transform: rotate(-3deg); }
+#history .final > * { height: 5rem; vertical-align: middle; }
+#history .final strong { font-size: 1.4rem; }
+#history .final td:nth-child(n + 3) { position: relative; }
+.pen { position: absolute; top: calc(50% - 45px); left: calc(50% - 52px); width: 104px; height: 90px; pointer-events: none; }
+.pen path { fill: none; stroke: var(--pen); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+#celebration { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The tack that it swings from */
+#history.loose { transform-origin: 1rem 1rem; }
+#history.loose::after { content: ""; position: absolute; top: .6rem; left: .6rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--red); }
 
 /* The invite */
 #invite { width: min(26rem, calc(100% - 1.5rem)); }
