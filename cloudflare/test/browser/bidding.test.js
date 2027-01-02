@@ -12,7 +12,7 @@ const SCREENS = [
 
 /** Which of these are partly off the screen, or covered by another. */
 const hidden = () => {
-  const boxes = ['.player.at-0', '#status', '#pass button', '.bids', '#hand'].flatMap(selector => {
+  const boxes = ['.player.at-0', '#status', '#pass > *', '.bids', '#hand'].flatMap(selector => {
     const node = document.querySelector(selector);
     return node ? [[selector, node.getBoundingClientRect()]] : [];
   });
@@ -49,6 +49,19 @@ withBrowsers('bidding', context => {
       }));
     });
   }
+
+  test('the first player to bid is under the gun', async () => {
+    const ann = await context.open('android', {viewport: {width: 360, height: 640}});
+    await ann.create('Ann');
+    await ann.startWithBots();
+    await playUntil([ann], () => ann.page.locator('#pass', {hasText: 'Under the gun'}).isVisible(), passing, 60_000); // It can take four rounds
+    await ann.settled();
+    await ann.page.evaluate(() => scrollTo(0, 0));
+    assert.ok(!(await ann.moves()).includes('pass'));
+    assert.deepEqual(await ann.page.evaluate(hidden), []);
+    await ann.checkFits('under the gun');
+    await ann.screenshot('under the gun');
+  });
 
   test('nothing moves for people who want less motion', async () => {
     const ann = await context.open('android', {reducedMotion: 'reduce'});

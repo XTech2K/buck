@@ -394,8 +394,12 @@ function drawActions(game, deal, send) {
   }
   document.getElementById('actions').replaceChildren(...buttons);
   // Next to the prompt, which is always short when it's this player's turn to bid
-  const pass = game.phase === 'bidding' && game.moves.includes('pass');
-  document.getElementById('pass').replaceChildren(...(pass ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : []));
+  const beside = [];
+  if (game.phase === 'bidding' && game.moves.length) {
+    // The first player to bid can't pass, so there's room to say why
+    beside.push(game.moves.includes('pass') ? moveButton(send, bidName('pass'), 'bidding', 'pass', true) : el('span', '', 'Under the gun'));
+  }
+  document.getElementById('pass').replaceChildren(...beside);
 }
 
 /** Draws a game that this player has a seat in. send is called with the message for each move, and chooseBot with a seat to add a bot to. */

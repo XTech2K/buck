@@ -173,8 +173,9 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .status.yours { color: var(--lamp); }
 .actions { justify-content: center; margin-bottom: 1rem; }
 .actions:empty { display: none; }
-#pass { flex: none; }
+#pass { display: flex; flex: none; justify-content: flex-end; }
 #pass:empty { display: none; }
+#pass span { color: var(--mist); white-space: nowrap; }
 #pass button { min-width: 10.4rem; border: 2px solid var(--lamp); font-size: 1.15rem; }
 .actions .deal { min-width: 15rem; font-variant-numeric: tabular-nums; }
 .bids { display: flex; justify-content: center; align-items: flex-start; gap: .4rem; width: 100%; }
