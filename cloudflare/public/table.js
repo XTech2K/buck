@@ -3,6 +3,7 @@
 
 import {penNode, planCelebration} from './celebrate.js';
 import {drawHand} from './hand.js';
+import {drawSqueezed} from './squeeze.js';
 
 const RANKS = {9: ['9', 'Nine'], t: ['10', 'Ten'], j: ['J', 'Jack'], q: ['Q', 'Queen'], k: ['K', 'King'], a: ['A', 'Ace']};
 const SUITS = {
@@ -78,7 +79,7 @@ function describe(game, deal) {
   const team = bidder % 2;
   const result = game.folded
     ? teamNames(game, 1 - team) + ' folded, so ' + teamNames(game, team) + ' get their bid of ' + contract()
-    : (game.made_bid ? '' : 'Uffdah! ') + teamNames(game, team) + (game.made_bid ? ' made' : ' missed') + ' their bid of ' + contract();
+    : (game.made_bid ? '' : 'Uff da! ') + teamNames(game, team) + (game.made_bid ? ' made' : ' got set on') + ' their bid of ' + contract();
   if (game.winning_team !== null) return result + '. ' + teamNames(game, game.winning_team) + ' win the game!';
   const dealer = game.next_dealer;
   const task = dealTask(game, deal);
@@ -118,7 +119,7 @@ function resultNode(game, {bidder, bid, trump, folded, made}) {
     pip.setAttribute('aria-label', SUITS[trump][1]);
     node.append('\u00A0', pip);
   }
-  node.append(el('small', made ? '' : 'missed', folded ? 'Others folded' : made ? 'Made' : 'Missed'));
+  node.append(el('small', made ? '' : 'missed', folded ? 'Others folded' : made ? 'Made' : 'Got set'));
   return node;
 }
 
@@ -353,10 +354,7 @@ function bidLadder(moves, send) {
     }
     return column;
   }));
-  const nodes = moves.includes('pass') ? [moveButton(send, bidName('pass'), 'bidding', 'pass', true)] : [];
-  nodes[0]?.classList.add('pass');
-  nodes.push(ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.'));
-  return nodes;
+  return [ladder, el('p', 'note', 'At the same number, High beats Low, and trump beats both.')];
 }
 
 let countdown = null;
@@ -395,19 +393,28 @@ function drawActions(game, deal, send) {
     }
   }
   document.getElementById('actions').replaceChildren(...buttons);
+  // Next to the prompt, which is always short when it's this player's turn to bid
+  const beside = [];
+  if (game.phase === 'bidding' && game.moves.length) {
+    // The first player to bid can't pass, so there's room to say why
+    beside.push(game.moves.includes('pass') ? moveButton(send, bidName('pass'), 'bidding', 'pass', true) : el('span', '', 'Under the gun'));
+  }
+  document.getElementById('pass').replaceChildren(...beside);
 }
 
 /** Draws a game that this player has a seat in. send is called with the message for each move, and chooseBot with a seat to add a bot to. */
 export function drawGame({game, seats, deal}, send, chooseBot) {
-  drawScores(game);
   drawHistory(game);
-  drawTable(game, seats, chooseBot);
-  drawActions(game, deal, send);
-  drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
-  // Only changes to the text are read out by screen readers
-  const line = document.getElementById('status');
-  const text = describe(game, deal);
-  if (line.textContent !== text) line.textContent = text;
-  const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
-  line.classList.toggle('yours', yours);
+  drawSqueezed(game, () => {
+    drawScores(game);
+    drawTable(game, seats, chooseBot);
+    drawActions(game, deal, send);
+    drawHand(game, card => cardNode(card, 'button'), card => send({type: 'move', action: game.phase, value: card}));
+    // Only changes to the text are read out by screen readers
+    const line = document.getElementById('status');
+    const text = describe(game, deal);
+    if (line.textContent !== text) line.textContent = text;
+    const yours = game.waiting_on.includes(game.player) || dealTask(game, deal) !== null;
+    line.classList.toggle('yours', yours);
+  });
 }

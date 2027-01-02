@@ -84,7 +84,7 @@ input {
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-bottom: .75rem; }
 .bar p { margin: 0; }
 .scores { width: 100%; border-collapse: collapse; margin-bottom: .75rem; font-variant-numeric: tabular-nums; }
-.scores th, .scores td { padding: .3rem .5rem; border-bottom: 1px solid var(--shallow); text-align: right; }
+.scores th, .scores td { padding: .3rem .5rem; border-bottom: 1px solid var(--shallow); text-align: center; }
 .scores th:first-child { width: 100%; max-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .scores thead th { color: var(--mist); font-weight: 400; font-size: .875rem; }
 .scores th small { color: var(--mist); font-weight: 400; }
@@ -100,10 +100,12 @@ input {
   grid-template: "corner-a top corner-b" auto "left trick right" auto "corner-c bottom corner-d" auto / minmax(0, 1fr) minmax(9.5rem, 1.3fr) minmax(0, 1fr);
   gap: .6rem;
   align-items: center;
+  position: relative;
+  isolation: isolate;
   padding: .75rem;
-  background: var(--deep);
-  border-radius: .75rem;
 }
+/* The background, which can change size on its own while the table squeezes up. See squeeze.js */
+.table::before { content: ""; position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 100%; background: var(--deep); border-radius: .75rem; }
 .at-0 { grid-area: bottom; } .at-1 { grid-area: left; } .at-2 { grid-area: top; } .at-3 { grid-area: right; }
 .player { text-align: center; padding: .4rem .3rem; border-radius: .5rem; border: 2px solid transparent; }
 .player.turn { border-color: var(--lamp); }
@@ -166,11 +168,15 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .card span:last-child { font-size: 66cqi; }
 .card.red { color: var(--red); }
 
-.status { min-height: 1.5rem; margin: .9rem 0 .6rem; overflow-wrap: anywhere; font-size: 1.3rem; line-height: 1.3; font-weight: 600; }
+.prompt { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: .9rem 0 .6rem; }
+.status { min-height: 1.5rem; margin: 0; overflow-wrap: anywhere; font-size: 1.3rem; line-height: 1.3; font-weight: 600; }
 .status.yours { color: var(--lamp); }
 .actions { justify-content: center; margin-bottom: 1rem; }
 .actions:empty { display: none; }
-.actions .pass { min-width: 10rem; border: 2px solid var(--lamp); font-size: 1.15rem; }
+#pass { display: flex; flex: none; justify-content: flex-end; }
+#pass:empty { display: none; }
+#pass span { color: var(--mist); white-space: nowrap; }
+#pass button { min-width: 10.4rem; border: 2px solid var(--lamp); font-size: 1.15rem; }
 .actions .deal { min-width: 15rem; font-variant-numeric: tabular-nums; }
 .bids { display: flex; justify-content: center; align-items: flex-start; gap: .4rem; width: 100%; }
 .bid { flex: 0 1 5rem; min-width: 0; overflow: hidden; border-radius: .4rem; }
@@ -186,6 +192,19 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
 .hand .card[aria-disabled] { background: var(--mist); }
 .hand .card:not([aria-disabled], .dragging):hover { box-shadow: 0 0 0 3px var(--lamp); }
 .hand.idle .card[aria-disabled] { background: var(--paper); }
+
+/* While this player bids. The seats keep their places, but close up, since no cards are on the table yet */
+.squeezed .table { grid-template: ". top ." auto "left top right" auto "left bottom right" auto ". bottom ." auto / minmax(0, 1fr) minmax(7.6rem, 1.3fr) minmax(0, 1fr); row-gap: .1rem; padding-block: .4rem; }
+.squeezed :is(.trick, .contract, .tricks) { display: none; }
+/* As wide as the bids, so that the prompt and the buttons look like one group */
+.squeezed :is(.prompt, .actions) { max-width: 32rem; margin-inline: auto; }
+.squeezed .prompt { min-height: 2.75rem; margin-block: .5rem .4rem; }
+.squeezed .actions { gap: .35rem; margin-bottom: .7rem; }
+.actions .note { text-wrap: balance; }
+/* Over the table's background while that changes size */
+.prompt, .actions, .hand, #hand-help { position: relative; }
+/* The cards can glide past new buttons, which should work right away */
+.actions { z-index: 1; }
 
 /* Pop-ups */
 .popup { width: min(40rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; border: 0; border-radius: .75rem; background: var(--paper); color: var(--ink); }
@@ -286,7 +305,20 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .notice { padding: .4rem .25rem; font-size: .9rem; }
   .notice strong { font-size: 1.25rem; }
   .bids { gap: .25rem; }
+  /* As wide as the last two bids */
+  #pass { width: calc((100% - 1.25rem) / 3 + .25rem); }
+  #pass button { width: 100%; min-width: 0; }
+  .squeezed .table { row-gap: 0; padding-block: .3rem; }
+  .squeezed .prompt { margin-block: .3rem .35rem; }
+  .squeezed .actions { gap: .25rem; margin-bottom: .5rem; }
+  .squeezed .actions .note { font-size: .8rem; }
   .bid .option { font-size: .875rem; }
+}
+
+/* So that the widest game codes still fit on one line with the buttons */
+@media (max-width: 24rem) {
+  .bar { column-gap: .3rem; }
+  .bar button { padding-inline: .35rem; }
 }
 
 .version { margin: auto 0 0; padding-top: 1rem; color: var(--mist); font-size: .75rem; text-align: center; }

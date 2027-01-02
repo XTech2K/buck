@@ -7,7 +7,7 @@ import {ESCAPE, LOSING, playEffect, RABBITS, WINNING} from './effects.js';
 const NOTES = {
   usual: {
     won: ['You betcha!', 'Not too bad, then.', 'Holy buckets!', 'Pretty good deal.', "Darn tootin'!", 'Skol!'],
-    lost: ['Uffdah.', 'Could be worse.', "Well, that's different.", "Shoulda gone fishin'.", 'Aw, geez.', "Oh fer cryin' out loud!"],
+    lost: ['Uff da.', 'Could be worse.', "Well, that's different.", "Shoulda gone fishin'.", 'Aw, geez.', "Oh fer cryin' out loud!"],
   },
   comeback: {won: ['We climbed out of the hole!'], lost: ["But we had 'em in the hole!"]},
   close: {won: ['By a whisker!'], lost: ['So close!']},
@@ -17,7 +17,7 @@ export const KINDS = Object.keys(NOTES);
 
 /** A bid of Hasenpfeffer, which is rare enough to be what the game is remembered for, whoever won. */
 const HASENPFEFFER = {
-  made: {effect: RABBITS, bidders: 'Hasenpfeffer! Holy buckets!', others: 'Hasenpfeffer?! Uffdah.'},
+  made: {effect: RABBITS, bidders: 'Hasenpfeffer! Holy buckets!', others: 'Hasenpfeffer?! Uff da.'},
   missed: {effect: ESCAPE, bidders: 'No stew for us tonight.', others: 'Their rabbit got away!'},
 };
 

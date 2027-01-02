@@ -14,7 +14,7 @@ const TIME_LIMIT = 90_000; // For a whole group of tests, so that a page that fr
 const SCREENSHOTS = process.env.SCREENSHOTS; // A folder to save them in, if they're wanted
 
 // The buttons and cards that a player can use now
-const MOVES = '#actions button:enabled, #hand:not(.idle) button:not([aria-disabled=true])';
+const MOVES = '#actions button:enabled, #pass button, #hand:not(.idle) button:not([aria-disabled=true])';
 
 const {devices} = playwright;
 /** WebKit is the engine behind Safari. These are still simulations, without a real phone's own menus. */
@@ -147,6 +147,11 @@ class Player {
     return this.page.locator(MOVES).evaluateAll(buttons => buttons.map(button => button.dataset.value));
   }
 
+  /** Waits until the table has finished squeezing up or opening again, since the cards can move with it. */
+  settled() {
+    return this.until(() => document.getAnimations().every(animation => animation.id !== 'squeeze'));
+  }
+
   rounds() {
     return this.page.locator('#history-rounds tbody tr').count();
   }
@@ -195,11 +200,13 @@ export async function playUntil(players, done, choose = passing, ms = 30_000) {
     if (over) throw new Error(`The game ended first, after ${await players[0].rounds()} rounds`);
     if (Date.now() > end) throw new Error('Timed out playing');
     for (const player of players) {
+      if (!(await player.moves()).length) continue;
+      await player.settled();
       const moves = await player.moves();
       if (!moves.length) continue;
       const move = choose(moves, player);
       assert.ok(moves.includes(move), `choose picked ${move}, but the moves are ${moves.join(', ')}`);
-      const target = player.page.locator(`#actions [data-value="${move}"], #hand [data-value="${move}"]`);
+      const target = player.page.locator(`#actions [data-value="${move}"], #pass [data-value="${move}"], #hand [data-value="${move}"]`);
       try {
         await player.press(target, {timeout: 1000});
       } catch (error) {

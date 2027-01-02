@@ -74,7 +74,10 @@
       <tbody id="scores"></tbody>
     </table>
     <div class="table" id="table"></div>
-    <p class="status" id="status" aria-live="polite"></p>
+    <div class="prompt" id="prompt">
+      <p class="status" id="status" aria-live="polite"></p>
+      <div id="pass"></div>
+    </div>
     <div class="actions row" id="actions"></div>
     <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
     <p class="note" id="hand-help">Drag cards to reorder your hand.</p>
@@ -233,7 +236,7 @@
             <thead><tr><th scope="col">Result</th><th scope="col">Points</th></tr></thead>
             <tbody>
               <tr><th scope="row">Makes the bid</th><td>The bid. Extra tricks don't count.</td></tr>
-              <tr><th scope="row">Misses the bid</th><td>Lose the bid, or 6 if that's more</td></tr>
+              <tr><th scope="row">Gets set (misses the bid)</th><td>Lose the bid, or 6 if that's more</td></tr>
             </tbody>
           </table>
         </section>
@@ -271,7 +274,7 @@
   </dialog>
 
   <!-- Raise this with every change that players could notice, so that they can tell which version they have -->
-  <footer class="version">Version 1.11</footer>
+  <footer class="version">Version 1.12</footer>
 </main>
 </body>
 </html>
