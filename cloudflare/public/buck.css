@@ -314,6 +314,12 @@ button.suit:hover { box-shadow: 0 0 0 3px var(--lamp); }
   .bid .option { font-size: .875rem; }
 }
 
+/* So that the widest game codes still fit on one line with the buttons */
+@media (max-width: 24rem) {
+  .bar { column-gap: .3rem; }
+  .bar button { padding-inline: .35rem; }
+}
+
 .version { margin: auto 0 0; padding-top: 1rem; color: var(--mist); font-size: .75rem; text-align: center; }
 .version::after { content: ""; display: block; width: 4rem; height: 4rem; margin: .5rem auto 0; background: url(mark.svg); }
 

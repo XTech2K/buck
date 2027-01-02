@@ -30,7 +30,10 @@ withBrowsers('bidding', context => {
       await ann.startWithBots();
       await playUntil([ann], () => ann.page.locator('.bids').isVisible());
       await ann.settled();
-      await ann.page.evaluate(() => scrollTo(0, 0)); // Pressing the buttons can scroll the page
+      await ann.page.evaluate(() => {
+        scrollTo(0, 0); // Pressing the buttons can scroll the page
+        document.querySelector('.bar .code').textContent = 'WWWW'; // The widest code there is
+      });
       assert.ok(await ann.page.evaluate(squeezed));
       assert.deepEqual(await ann.page.evaluate(hidden), []);
       await ann.checkFits('bidding');
